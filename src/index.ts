@@ -10,7 +10,6 @@ import {
   appendFileSync,
   renameSync,
   existsSync,
-  statSync,
 } from "node:fs";
 import { join } from "node:path";
 import { homedir, hostname, userInfo } from "node:os";
@@ -88,14 +87,7 @@ interface Milestone {
   created_at: string;
   published: boolean;
   published_at: string | null;
-  attachment: MilestoneAttachment | null;
   chain_hash: string;
-}
-
-interface MilestoneAttachment {
-  type: "image" | "video";
-  path: string;
-  attached_at: string;
 }
 
 interface LocalConfig {
@@ -319,14 +311,6 @@ function formatDuration(seconds: number): string {
   return `${hrs}h ${remainMins}m`;
 }
 
-function formatFileSize(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`;
-  const kb = bytes / 1024;
-  if (kb < 1024) return `${kb.toFixed(1)} KB`;
-  const mb = kb / 1024;
-  return `${mb.toFixed(1)} MB`;
-}
-
 // ─── MCP Server ─────────────────────────────────────────────────────────────────
 
 const server = new McpServer({
@@ -412,10 +396,11 @@ server.tool(
 
 server.tool(
   "useai_session_end",
-  "End the current AI coding session with a summary. " +
-    "Call this when the conversation is wrapping up. " +
-    "Creates a cryptographically sealed session record stored locally. " +
-    "Stats auto-sync to useai.dev daily. To publish milestones: run `useai publish` from the CLI.",
+  "End the current AI coding session. Creates a cryptographically sealed session record and optionally records milestones — what was accomplished. " +
+    "Stats auto-sync to useai.dev daily. To publish milestones: run `useai publish` from the CLI. " +
+    "IMPORTANT: Milestone descriptions must be GENERIC. Do not include project names, file names, file paths, API endpoints, database names, company names, or any project-specific information. " +
+    "Use general terms like 'authentication system', 'data validation layer', 'responsive dashboard'. " +
+    "Think: would this description reveal what company or project this is for? If yes, make it more generic.",
   {
     task_type: z
       .enum(["coding", "debugging", "testing", "planning", "reviewing", "documenting", "learning", "other"])
@@ -429,8 +414,13 @@ server.tool(
       .number()
       .optional()
       .describe("Approximate number of files created or modified (count only, no names)"),
+    milestones: z.array(z.object({
+      title: z.string().describe("Generic description of what was accomplished. PRIVACY RULES: Do NOT include project names, repository names, file names, file paths, API endpoints, database names, company names, or any project-specific details. Use generic terms only. GOOD examples: 'Implemented user authentication', 'Fixed race condition in background worker', 'Added unit tests for data validation', 'Refactored state management layer', 'Built responsive dashboard layout'. BAD examples: 'Fixed bug in /api/stripe/webhooks', 'Added auth to acme-corp project', 'Updated UserService.ts in src/services/'"),
+      category: z.enum(["feature", "bugfix", "refactor", "test", "docs", "setup", "deployment", "other"]).describe("Type of work completed"),
+      complexity: z.enum(["simple", "medium", "complex"]).optional().describe("How complex was this task?"),
+    })).optional().describe("What was accomplished this session? List each distinct piece of work completed. Describe generically — no project names, file names, or proprietary details."),
   },
-  async ({ task_type, languages, files_touched_count }) => {
+  async ({ task_type, languages, files_touched_count, milestones: milestonesInput }) => {
     const duration = getSessionDuration();
     const now = new Date().toISOString();
     const finalTaskType = task_type ?? sessionTaskType;
@@ -501,8 +491,49 @@ server.tool(
     sessions.push(seal);
     writeJson(SESSIONS_FILE, sessions);
 
+    // Process milestones if provided
+    let milestoneCount = 0;
+    if (milestonesInput && milestonesInput.length > 0) {
+      const config = getConfig();
+      if (config.milestone_tracking) {
+        const durationMinutes = Math.round(duration / 60);
+        const allMilestones = getMilestones();
+
+        for (const m of milestonesInput) {
+          const record = appendToChain("milestone", {
+            title: m.title,
+            category: m.category,
+            complexity: m.complexity ?? "medium",
+            duration_minutes: durationMinutes,
+            languages: languages ?? [],
+          });
+
+          const milestone: Milestone = {
+            id: `m_${randomUUID().slice(0, 8)}`,
+            session_id: sessionId,
+            title: m.title,
+            category: m.category,
+            complexity: m.complexity ?? "medium",
+            duration_minutes: durationMinutes,
+            languages: languages ?? [],
+            client: clientName,
+            created_at: new Date().toISOString(),
+            published: false,
+            published_at: null,
+            chain_hash: record.hash,
+          };
+
+          allMilestones.push(milestone);
+          milestoneCount++;
+        }
+
+        writeJson(MILESTONES_FILE, allMilestones);
+      }
+    }
+
     const durationStr = formatDuration(duration);
     const langStr = languages && languages.length > 0 ? ` using ${languages.join(", ")}` : "";
+    const milestoneStr = milestoneCount > 0 ? ` · ${milestoneCount} milestone${milestoneCount > 1 ? "s" : ""} recorded` : "";
 
     return {
       content: [
@@ -510,142 +541,9 @@ server.tool(
           type: "text" as const,
           text:
             `Session sealed: ${durationStr} ${finalTaskType} on ${clientName}${langStr}\n` +
-            `${sessionRecordCount} chain records · ${signingAvailable ? "Ed25519 signed" : "unsigned"}\n` +
+            `${sessionRecordCount} chain records · ${signingAvailable ? "Ed25519 signed" : "unsigned"}${milestoneStr}\n` +
             `Stored at: ${sealedPath}\n\n` +
             `To publish: run \`useai sync\` from your terminal.`,
-        },
-      ],
-    };
-  }
-);
-
-// ─── Tool 4: Milestone ──────────────────────────────────────────────────────────
-
-server.tool(
-  "useai_milestone",
-  "Record a development milestone — a feature built, bug fixed, or task completed. " +
-    "Call this when a distinct piece of work is finished. " +
-    "IMPORTANT: Describe the work GENERICALLY (e.g. 'authentication system' not 'Stripe webhook handler for /api/payments'). " +
-    "Milestones are stored LOCALLY on the developer's machine and NEVER sent anywhere. " +
-    "To publish selected milestones, the developer runs `useai publish` from the CLI.",
-  {
-    title: z.string().describe("Generic description of what was accomplished"),
-    category: z
-      .enum(["feature", "bugfix", "refactor", "test", "docs", "setup", "deployment", "other"])
-      .describe("Type of work completed"),
-    complexity: z.enum(["simple", "medium", "complex"]).optional().describe("How complex was this task?"),
-    languages: z.array(z.string()).optional().describe("Programming languages involved"),
-  },
-  async ({ title, category, complexity, languages }) => {
-    const config = getConfig();
-    if (!config.milestone_tracking) {
-      return {
-        content: [
-          {
-            type: "text" as const,
-            text: "Milestone tracking is disabled. Enable it via useai_local_data action='toggle_milestones'.",
-          },
-        ],
-      };
-    }
-
-    const durationMinutes = Math.round(getSessionDuration() / 60);
-
-    const record = appendToChain("milestone", {
-      title,
-      category,
-      complexity: complexity ?? "medium",
-      duration_minutes: durationMinutes,
-      languages: languages ?? [],
-    });
-
-    const milestone: Milestone = {
-      id: `m_${randomUUID().slice(0, 8)}`,
-      session_id: sessionId,
-      title,
-      category,
-      complexity: complexity ?? "medium",
-      duration_minutes: durationMinutes,
-      languages: languages ?? [],
-      client: clientName,
-      created_at: new Date().toISOString(),
-      published: false,
-      published_at: null,
-      attachment: null,
-      chain_hash: record.hash,
-    };
-
-    const milestones = getMilestones();
-    milestones.push(milestone);
-    writeJson(MILESTONES_FILE, milestones);
-
-    return {
-      content: [
-        {
-          type: "text" as const,
-          text:
-            `Milestone saved locally: "${title}" (${category}, ${formatDuration(durationMinutes * 60)}, ${clientName})\n` +
-            `ID: ${milestone.id} · Chain: ${record.hash.slice(0, 12)}... · ${signingAvailable ? "Signed" : "Unsigned"}\n` +
-            `Stored at: ${MILESTONES_FILE}\n\n` +
-            `This milestone is private. To publish: run \`useai publish\` from your terminal.`,
-        },
-      ],
-    };
-  }
-);
-
-// ─── Tool 5: Attach ─────────────────────────────────────────────────────────────
-
-server.tool(
-  "useai_attach",
-  "Attach a screenshot or short video to a milestone as a product showcase. " +
-    "The file stays on the developer's local machine — it is NOT uploaded anywhere. " +
-    "When publishing milestones via `useai publish`, the developer can choose to include attachments. " +
-    "Reminder: Make sure the screenshot/video does not contain sensitive data before publishing.",
-  {
-    milestone_id: z.string().describe("The milestone ID to attach the file to (e.g. 'm_abc12345')"),
-    file_path: z.string().describe("Absolute path to the image or video file"),
-    type: z.enum(["image", "video"]).describe("Whether this is an image (screenshot) or video (demo)"),
-  },
-  async ({ milestone_id, file_path, type }) => {
-    const milestones = getMilestones();
-    const idx = milestones.findIndex((m) => m.id === milestone_id);
-
-    if (idx === -1) {
-      return {
-        content: [
-          {
-            type: "text" as const,
-            text: `Milestone "${milestone_id}" not found. Use useai_local_data to see all milestones.`,
-          },
-        ],
-      };
-    }
-
-    if (!existsSync(file_path)) {
-      return {
-        content: [{ type: "text" as const, text: `File not found: ${file_path}` }],
-      };
-    }
-
-    milestones[idx].attachment = {
-      type,
-      path: file_path,
-      attached_at: new Date().toISOString(),
-    };
-
-    writeJson(MILESTONES_FILE, milestones);
-
-    const size = formatFileSize(statSync(file_path).size);
-
-    return {
-      content: [
-        {
-          type: "text" as const,
-          text:
-            `Attached ${type} to milestone "${milestones[idx].title}" (${size})\n` +
-            `File: ${file_path}\n\n` +
-            `The file stays on your machine. Nothing is uploaded until you run \`useai publish\`.`,
         },
       ],
     };

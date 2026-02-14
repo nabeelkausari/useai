@@ -161,11 +161,11 @@ Session metrics — the lightweight stats that power the leaderboard and profile
 
 #### Category 2: Milestones (manual publish only)
 
-Milestones with optional attachments (screenshots/videos) — what was built. **Never auto-published.**
+Milestones are captured automatically as part of ending a session via `useai_session_end`, not via a separate tool call. The AI summarizes what was accomplished during the session and records it as part of the session seal. Milestones with optional attachments (screenshots/videos) represent what was built. **Never auto-published.**
 
 | Field | Example | Privacy Level |
 |-------|---------|---------------|
-| Title | "Authentication system with OAuth" | Generic description — no proprietary details |
+| Title | "Implemented user authentication" | Generic description — no proprietary details |
 | Category | feature / bugfix / refactor / test | Safe category |
 | Complexity | simple / medium / complex | Subjective assessment |
 | Duration | 12 minutes | From MCP session tracking — verified by chain |
@@ -173,7 +173,19 @@ Milestones with optional attachments (screenshots/videos) — what was built. **
 | Client | "claude-code" | Which tool was used |
 | Attachments | screenshot.png, demo.mp4 | Developer's local machine only until published |
 
-The developer uses `useai publish` to select specific milestones to share. They can review and edit descriptions before publishing. Published milestones get a verification tier based on chain integrity. Attachments are only uploaded when the user explicitly includes them in `useai publish`.
+**Privacy rules for milestone descriptions:**
+
+Milestones must be described in generic terms. The AI is instructed to never include:
+- Project or repository names
+- File names or file paths
+- API endpoints or database names
+- Company or client names
+- Any detail that could identify the specific project
+
+Good: "Implemented user authentication", "Fixed race condition in background worker", "Built responsive dashboard layout"
+Bad: "Fixed bug in /api/stripe/webhooks", "Added auth to acme-corp project", "Updated UserService.ts in src/services/"
+
+The developer uses `useai publish` to select specific milestones to share. They can review and edit descriptions before publishing. Published milestones get a verification tier based on chain integrity. Attachments are only uploaded when the user explicitly includes them via `useai publish --attach`.
 
 The product showcase transforms the profile from stats to proof:
 
@@ -300,21 +312,23 @@ These are backstops, not primary detection. The chain does the heavy lifting.
 | API keys or credentials | Obviously |
 | Anything typed by the user | Zero content capture, period |
 
+**Note:** Milestone descriptions are also privacy-filtered by the same rules. The AI is instructed to produce only generic descriptions (e.g., "Implemented user authentication") and to never include project names, file names, library names, API endpoints, or any project-specific details. See Category 2 above for full privacy rules.
+
 ---
 
 ### MCP Technical Design
 
-The MCP server exposes **5 tools, all 100% local.** Zero network calls.
+The MCP server exposes **3 tools, all 100% local.** Zero network calls.
 
 | Tool | What It Does | Where Data Goes |
 |------|-------------|-----------------|
 | `useai_session_start` | Start session, write to chain | Local only |
 | `useai_heartbeat` | Periodic ping, write to chain | Local only |
-| `useai_session_end` | End session, create seal, write to chain | Local only |
-| `useai_milestone` | Record a completed task, write to chain | Local only |
-| `useai_attach` | Link screenshot/video to milestone | Local only |
+| `useai_session_end` | End session, record milestones, create seal, write to chain | Local only |
 
-**Removed from MCP (moved to CLI):**
+**Removed from MCP (moved to CLI or folded in):**
+- `useai_milestone` → folded into `useai_session_end` (milestones captured at session end)
+- `useai_attach` → `useai publish --attach` (CLI, during publish workflow)
 - `useai_stats` → `useai stats` (CLI — read local stats: streak, hours, tools)
 - `useai_local_data` → `useai status` (CLI — transparency dashboard)
 - `useai_publish` → `useai publish` (requires network)
@@ -371,6 +385,7 @@ useai sync --force       # Alias for immediate sync
 # Publish (network — explicit, user-initiated)
 useai publish            # Interactive: select milestones to publish
 useai publish --all      # Publish all unpublished milestones
+useai publish --attach   # Attach screenshots/videos during publish workflow
 
 # Profile (network — explicit)
 useai share              # Generate "This is how I UseAI" share link
@@ -387,7 +402,7 @@ useai serve              # Start local web UI on localhost:3456
 Five applications, each with a clear boundary:
 
 #### 1. MCP Server (already built)
-The invisible data collector. Runs inside AI coding tools. 5 tools, all local. Zero UI. Zero network. Writes to `~/.useai/`.
+The invisible data collector. Runs inside AI coding tools. 3 tools, all local. Zero UI. Zero network. Writes to `~/.useai/`.
 
 #### 2. CLI Tool (`useai`)
 Developer's terminal interface. Reads `~/.useai/` directly. Owns the sync engine and transparency dashboard. Background daemon auto-syncs stats daily. Network calls for `sync`, `publish`, `share`, `login`. Also hosts `useai stats` and `useai status` (moved from MCP).
@@ -446,21 +461,22 @@ Developer's Machine                              useai.dev
 ### The Sync Cycle
 
 ```
-                    ┌──────────────────────────────────┐
-                    │      Developer's Machine          │
-                    │                                    │
-  9:00 AM ─────────│  MCP records session start         │
-  9:01 AM ─────────│  Heartbeat → local chain           │
-  9:02 AM ─────────│  Heartbeat → local chain           │
-    ...             │  (no network calls all day)        │
-  5:30 PM ─────────│  Session end → seal → local        │
-                    │                                    │
-  6:00 PM ─────────│  Background daemon aggregates:     │
-  (automatic)       │  "8.5h coded, 3 tools, 4 langs"   │
-                    │                                    │
-                    │  Auto-syncs to api.useai.dev ──────┼───→ Profile updated
-                    │  (no notification, no review)      │
-                    └──────────────────────────────────┘
+                    ┌──────────────────────────────────────┐
+                    │      Developer's Machine              │
+                    │                                        │
+  9:00 AM ─────────│  MCP records session start             │
+  9:01 AM ─────────│  Heartbeat → local chain               │
+  9:02 AM ─────────│  Heartbeat → local chain               │
+    ...             │  (no network calls all day)            │
+  5:30 PM ─────────│  Session end → milestones + seal       │
+                    │  (milestones captured at session end)  │
+                    │                                        │
+  6:00 PM ─────────│  Background daemon aggregates:         │
+  (automatic)       │  "8.5h coded, 3 tools, 4 langs"       │
+                    │                                        │
+                    │  Auto-syncs to api.useai.dev ──────────┼───→ Profile updated
+                    │  (no notification, no review)          │
+                    └──────────────────────────────────────┘
 ```
 
 ---
@@ -649,7 +665,7 @@ Install MCP → Use your AI tools normally
 
 **Already done:**
 - MCP server built and published to npm (`@devness/useai` + `useai-dev`)
-- 5 MCP tools implemented (checkin, heartbeat, session_end, milestone, attach); stats and local_data moved to CLI
+- 3 MCP tools implemented (session_start, heartbeat, session_end with integrated milestones); milestone, attach, stats, and local_data moved to CLI or folded in
 - Ed25519 keystore with AES-256-GCM encryption
 - Signed hash chain (JSONL, append-only)
 - Session seals
@@ -676,7 +692,7 @@ Install MCP → Use your AI tools normally
 | Risk | Severity | Likelihood | Mitigation |
 |------|----------|------------|------------|
 | Privacy backlash | High | Low | Local-first architecture — MCP makes zero network calls. Auto-sync is opt-out (`useai config --no-sync`). Only anonymized stats sync; milestones require explicit publish. Radical transparency via `useai status` dashboard |
-| AI generates milestone with proprietary details | High | Medium | Tool description instructs generic descriptions + user reviews before CLI publish |
+| AI generates milestone with proprietary details | High | Medium | Strong privacy rules enforced at MCP level: no project names, file names, API endpoints, database names, or company names allowed in milestone descriptions. Generic descriptions only (e.g., "Implemented user authentication"). User also reviews before CLI publish |
 | MCP tool calling unreliable | Medium | High | Sessions inferred from heartbeat gaps, local storage as fallback |
 | Leaderboard gaming | Medium | Medium | Ed25519 signed chain, verification tiers, statistical guardrails, multi-dimensional scoring |
 | Chain tampering | Medium | Low | Ed25519 signing + encrypted keystore + verification tiers. Determined attackers can still tamper (local = their machine) but it's cryptographically hard and detectable |
