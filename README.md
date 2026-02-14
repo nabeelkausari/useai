@@ -109,9 +109,10 @@ All tools are 100% local. Zero network calls.
 ├── keystore.json          # Encrypted Ed25519 signing key
 ├── config.json            # Privacy settings, sync schedule
 ├── data/
-│   ├── chain.jsonl        # Append-only signed hash chain
-│   ├── chain-tip.json     # Latest chain hash (for O(1) appends)
-│   ├── sessions.json      # Sealed session summaries
+│   ├── active/            # Running session chains (one per MCP instance)
+│   │   └── {session_id}.jsonl
+│   ├── sealed/            # Completed session chains (moved here on session end)
+│   │   └── {session_id}.jsonl
 │   └── milestones.json    # Local milestones + attachment refs
 ```
 

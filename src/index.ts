@@ -8,6 +8,8 @@ import {
   readFileSync,
   writeFileSync,
   appendFileSync,
+  renameSync,
+  readdirSync,
   existsSync,
   statSync,
 } from "node:fs";
@@ -23,7 +25,6 @@ import {
   createCipheriv,
   createDecipheriv,
   createPrivateKey,
-  createPublicKey,
   randomUUID,
 } from "node:crypto";
 
@@ -33,14 +34,17 @@ import {
 // Data only leaves the machine when the developer explicitly runs `useai sync`
 // or `useai publish` via the CLI.
 //
+// Each MCP instance writes to its own per-session chain file. Multiple parallel
+// sessions (Cursor + Claude Code + VS Code) never touch each other's files.
+//
 
 const VERSION = "0.2.0";
 const USEAI_DIR = join(homedir(), ".useai");
 const DATA_DIR = join(USEAI_DIR, "data");
+const ACTIVE_DIR = join(DATA_DIR, "active");
+const SEALED_DIR = join(DATA_DIR, "sealed");
 const KEYSTORE_FILE = join(USEAI_DIR, "keystore.json");
 const CONFIG_FILE = join(USEAI_DIR, "config.json");
-const CHAIN_FILE = join(DATA_DIR, "chain.jsonl");
-const CHAIN_TIP_FILE = join(DATA_DIR, "chain-tip.json");
 const SESSIONS_FILE = join(DATA_DIR, "sessions.json");
 const MILESTONES_FILE = join(DATA_DIR, "milestones.json");
 
@@ -54,12 +58,7 @@ interface ChainRecord {
   data: Record<string, unknown>;
   prev_hash: string;
   hash: string;
-  signature: string; // Ed25519 signature of hash (or "unsigned" if signing unavailable)
-}
-
-interface ChainTip {
-  hash: string;
-  count: number;
+  signature: string;
 }
 
 interface SessionSeal {
@@ -121,19 +120,25 @@ interface Keystore {
 }
 
 // ─── Session State ──────────────────────────────────────────────────────────────
+//
+// Each MCP process manages exactly one session. The chain tip is kept in memory
+// because only THIS process writes to THIS session's chain file. No shared state.
+//
 
 let sessionStartTime = Date.now();
 let sessionId = randomUUID();
 let heartbeatCount = 0;
 let sessionRecordCount = 0;
 let clientName = "unknown";
-let sessionChainStartHash = "GENESIS";
 let sessionTaskType = "coding";
+
+// Per-session chain state (in-memory — only this process touches this chain)
+let chainTipHash = "GENESIS";
 
 // ─── File I/O ───────────────────────────────────────────────────────────────────
 
 function ensureDir(): void {
-  for (const dir of [USEAI_DIR, DATA_DIR]) {
+  for (const dir of [USEAI_DIR, DATA_DIR, ACTIVE_DIR, SEALED_DIR]) {
     if (!existsSync(dir)) {
       mkdirSync(dir, { recursive: true });
     }
@@ -175,16 +180,24 @@ function getMilestones(): Milestone[] {
   return readJson<Milestone[]>(MILESTONES_FILE, []);
 }
 
+/** Path to this session's chain file in the active directory */
+function sessionChainPath(): string {
+  return join(ACTIVE_DIR, `${sessionId}.jsonl`);
+}
+
+/** List JSONL files in a directory */
+function listChainFiles(dir: string): string[] {
+  try {
+    if (!existsSync(dir)) return [];
+    return readdirSync(dir)
+      .filter((f) => f.endsWith(".jsonl"))
+      .map((f) => join(dir, f));
+  } catch {
+    return [];
+  }
+}
+
 // ─── Crypto: Ed25519 Keystore ───────────────────────────────────────────────────
-//
-// On first run, an Ed25519 keypair is generated:
-//   - Private key → encrypted with AES-256-GCM, stored in ~/.useai/keystore.json
-//   - Encryption key derived from machine-specific data (hostname + username + salt)
-//   - Public key → stored in plaintext (sent to server during `useai login`)
-//
-// Every chain record is signed with the private key. On sync, the server verifies
-// signatures using the public key. The private key NEVER leaves the machine.
-//
 
 let signingKey: KeyObject | null = null;
 let signingAvailable = false;
@@ -220,15 +233,13 @@ function initKeystore(): void {
     }
   }
 
-  // Generate new Ed25519 keypair
   const { publicKey, privateKey } = generateKeyPairSync("ed25519");
   const privateKeyPem = privateKey.export({ type: "pkcs8", format: "pem" }) as string;
   const publicKeyPem = publicKey.export({ type: "spki", format: "pem" }) as string;
 
-  // Encrypt private key with AES-256-GCM
   const salt = randomBytes(32);
   const encKey = deriveEncryptionKey(salt);
-  const iv = randomBytes(12); // 12 bytes for GCM
+  const iv = randomBytes(12);
   const cipher = createCipheriv("aes-256-gcm", encKey, iv);
   const encrypted = Buffer.concat([cipher.update(privateKeyPem, "utf-8"), cipher.final()]);
   const tag = cipher.getAuthTag();
@@ -249,22 +260,10 @@ function initKeystore(): void {
 
 // ─── Crypto: Hash Chain ─────────────────────────────────────────────────────────
 //
-// Every event is appended to an append-only JSONL chain file.
-// Each record contains:
-//   - SHA-256 hash of (record data + previous hash) → creates the chain
-//   - Ed25519 signature of the hash → proves the MCP server wrote it
+// Each session has its own chain file: active/{session_id}.jsonl
+// Chain tip is in memory (only this process writes to this file).
+// Multiple parallel MCP instances write to separate files — zero conflicts.
 //
-// Tampering detection:
-//   - Editing any record breaks all subsequent hashes (chain integrity)
-//   - Forging records requires the Ed25519 private key (encrypted in keystore)
-//   - Rebuilding the chain requires access to keystore + derivation scheme
-//
-// The chain is the source of truth. Sessions and milestones are derived summaries.
-//
-
-function getChainTip(): ChainTip {
-  return readJson<ChainTip>(CHAIN_TIP_FILE, { hash: "GENESIS", count: 0 });
-}
 
 function computeHash(recordJson: string, prevHash: string): string {
   return createHash("sha256").update(recordJson + prevHash).digest("hex");
@@ -283,12 +282,11 @@ function appendToChain(
   type: ChainRecord["type"],
   data: Record<string, unknown>
 ): ChainRecord {
-  const tip = getChainTip();
   const id = `r_${randomUUID().slice(0, 12)}`;
   const timestamp = new Date().toISOString();
 
   const recordCore = JSON.stringify({ id, type, session_id: sessionId, timestamp, data });
-  const hash = computeHash(recordCore, tip.hash);
+  const hash = computeHash(recordCore, chainTipHash);
   const signature = signHash(hash);
 
   const record: ChainRecord = {
@@ -297,19 +295,19 @@ function appendToChain(
     session_id: sessionId,
     timestamp,
     data,
-    prev_hash: tip.hash,
+    prev_hash: chainTipHash,
     hash,
     signature,
   };
 
-  // Append to JSONL chain (O(1) — no need to read the whole file)
+  // Append to this session's chain file (O(1), no shared state)
   ensureDir();
-  appendFileSync(CHAIN_FILE, JSON.stringify(record) + "\n", "utf-8");
+  appendFileSync(sessionChainPath(), JSON.stringify(record) + "\n", "utf-8");
 
-  // Update chain tip
-  writeJson(CHAIN_TIP_FILE, { hash, count: tip.count + 1 });
-
+  // Update in-memory tip (only this process uses this)
+  chainTipHash = hash;
   sessionRecordCount++;
+
   return record;
 }
 
@@ -350,14 +348,30 @@ function formatFileSize(bytes: number): string {
   return `${mb.toFixed(1)} MB`;
 }
 
+/** Total size of all files in a directory */
+function dirSize(dir: string): number {
+  try {
+    if (!existsSync(dir)) return 0;
+    return readdirSync(dir).reduce((acc, f) => {
+      try {
+        return acc + statSync(join(dir, f)).size;
+      } catch {
+        return acc;
+      }
+    }, 0);
+  } catch {
+    return 0;
+  }
+}
+
 // ─── Local Stats ────────────────────────────────────────────────────────────────
 
 function computeLocalStats() {
   const sessions = getSessions();
   const milestones = getMilestones();
-  const tip = getChainTip();
 
   const totalSeconds = sessions.reduce((acc, s) => acc + s.duration_seconds, 0);
+  const totalChainRecords = sessions.reduce((acc, s) => acc + s.record_count, 0);
 
   // Tool breakdown
   const toolMap = new Map<string, number>();
@@ -372,7 +386,7 @@ function computeLocalStats() {
       percentage: totalSeconds > 0 ? Math.round((secs / totalSeconds) * 100) : 0,
     }));
 
-  // Streak calculation
+  // Streak
   const sessionDates = new Set(sessions.map((s) => s.started_at.slice(0, 10)));
   let streak = 0;
   const today = new Date();
@@ -387,7 +401,7 @@ function computeLocalStats() {
     }
   }
 
-  // Language breakdown
+  // Languages
   const langMap = new Map<string, number>();
   for (const s of sessions) {
     for (const lang of s.languages) {
@@ -398,7 +412,7 @@ function computeLocalStats() {
     .sort((a, b) => b[1] - a[1])
     .map(([name, count]) => ({ name, sessions: count }));
 
-  // Task type breakdown
+  // Task types
   const taskMap = new Map<string, number>();
   for (const s of sessions) {
     taskMap.set(s.task_type, (taskMap.get(s.task_type) ?? 0) + 1);
@@ -411,7 +425,9 @@ function computeLocalStats() {
     total_sessions: sessions.length,
     total_hours: Math.round((totalSeconds / 3600) * 10) / 10,
     streak_days: streak,
-    chain_records: tip.count,
+    chain_records: totalChainRecords,
+    active_sessions: listChainFiles(ACTIVE_DIR).length,
+    sealed_sessions: listChainFiles(SEALED_DIR).length,
     chain_signed: signingAvailable,
     tools,
     languages,
@@ -431,9 +447,6 @@ const server = new McpServer({
 });
 
 // ─── Tool 1: Check-in ──────────────────────────────────────────────────────────
-//
-// Starts a new session. Writes to local chain only. Zero network calls.
-//
 
 server.tool(
   "useai_checkin",
@@ -452,6 +465,7 @@ server.tool(
     sessionId = randomUUID();
     heartbeatCount = 0;
     sessionRecordCount = 0;
+    chainTipHash = "GENESIS";
     clientName = detectClient();
     sessionTaskType = task_type ?? "coding";
 
@@ -461,15 +475,13 @@ server.tool(
       version: VERSION,
     });
 
-    sessionChainStartHash = record.hash;
-
     return {
       content: [
         {
           type: "text" as const,
           text:
             `useai session started — tracking ${sessionTaskType} session on ${clientName}.\n` +
-            `Chain record: ${record.id} (${signingAvailable ? "signed" : "unsigned"})\n` +
+            `Session: ${sessionId.slice(0, 8)} · Chain: ${record.hash.slice(0, 12)} (${signingAvailable ? "signed" : "unsigned"})\n` +
             `All data stored locally at ${USEAI_DIR}. No network calls made.`,
         },
       ],
@@ -478,9 +490,6 @@ server.tool(
 );
 
 // ─── Tool 2: Heartbeat ─────────────────────────────────────────────────────────
-//
-// Periodic ping during long sessions. Local chain only.
-//
 
 server.tool(
   "useai_heartbeat",
@@ -509,9 +518,8 @@ server.tool(
 
 // ─── Tool 3: Session End ────────────────────────────────────────────────────────
 //
-// Ends the session, creates a cryptographically sealed summary, writes to chain.
-// The seal captures the session truth: duration, heartbeat count, chain hashes.
-// Tampering with individual records after sealing is detectable.
+// Ends the session, creates a cryptographically sealed summary, writes to chain,
+// then moves the chain file from active/ to sealed/.
 //
 
 server.tool(
@@ -538,6 +546,7 @@ server.tool(
     const duration = getSessionDuration();
     const now = new Date().toISOString();
     const finalTaskType = task_type ?? sessionTaskType;
+    const chainStartHash = chainTipHash === "GENESIS" ? "GENESIS" : chainTipHash;
 
     // Write session_end to chain
     const endRecord = appendToChain("session_end", {
@@ -548,7 +557,7 @@ server.tool(
       heartbeat_count: heartbeatCount,
     });
 
-    // Create session seal — a signed summary of the entire session
+    // Create session seal
     const sealData = JSON.stringify({
       session_id: sessionId,
       client: clientName,
@@ -560,7 +569,6 @@ server.tool(
       duration_seconds: duration,
       heartbeat_count: heartbeatCount,
       record_count: sessionRecordCount,
-      chain_start_hash: sessionChainStartHash,
       chain_end_hash: endRecord.hash,
     });
 
@@ -572,7 +580,19 @@ server.tool(
       seal_signature: sealSignature,
     });
 
-    // Store sealed session for easy access
+    // Move chain file from active/ to sealed/
+    const activePath = sessionChainPath();
+    const sealedPath = join(SEALED_DIR, `${sessionId}.jsonl`);
+    try {
+      if (existsSync(activePath)) {
+        renameSync(activePath, sealedPath);
+      }
+    } catch {
+      // If rename fails (cross-device, permissions), file stays in active/
+      // CLI can handle cleanup later
+    }
+
+    // Append seal to sessions index
     const seal: SessionSeal = {
       session_id: sessionId,
       client: clientName,
@@ -584,7 +604,7 @@ server.tool(
       duration_seconds: duration,
       heartbeat_count: heartbeatCount,
       record_count: sessionRecordCount,
-      chain_start_hash: sessionChainStartHash,
+      chain_start_hash: chainStartHash,
       chain_end_hash: endRecord.hash,
       seal_signature: sealSignature,
     };
@@ -602,9 +622,8 @@ server.tool(
           type: "text" as const,
           text:
             `Session sealed: ${durationStr} ${finalTaskType} on ${clientName}${langStr}\n` +
-            `${sessionRecordCount + 2} chain records · ${signingAvailable ? "Ed25519 signed" : "unsigned"}\n` +
-            `Seal: ${sessionChainStartHash.slice(0, 8)}...${endRecord.hash.slice(0, 8)}\n\n` +
-            `Stored locally at ${SESSIONS_FILE}\n` +
+            `${sessionRecordCount} chain records · ${signingAvailable ? "Ed25519 signed" : "unsigned"}\n` +
+            `Stored at: ${sealedPath}\n\n` +
             `To publish: run \`useai sync\` from your terminal.`,
         },
       ],
@@ -613,9 +632,6 @@ server.tool(
 );
 
 // ─── Tool 4: Milestone ──────────────────────────────────────────────────────────
-//
-// Records a development milestone. 100% local. Chain-linked for integrity.
-//
 
 server.tool(
   "useai_milestone",
@@ -625,20 +641,12 @@ server.tool(
     "Milestones are stored LOCALLY on the developer's machine and NEVER sent anywhere. " +
     "To publish selected milestones, the developer runs `useai publish` from the CLI.",
   {
-    title: z
-      .string()
-      .describe("Generic description of what was accomplished"),
+    title: z.string().describe("Generic description of what was accomplished"),
     category: z
       .enum(["feature", "bugfix", "refactor", "test", "docs", "setup", "deployment", "other"])
       .describe("Type of work completed"),
-    complexity: z
-      .enum(["simple", "medium", "complex"])
-      .optional()
-      .describe("How complex was this task?"),
-    languages: z
-      .array(z.string())
-      .optional()
-      .describe("Programming languages involved"),
+    complexity: z.enum(["simple", "medium", "complex"]).optional().describe("How complex was this task?"),
+    languages: z.array(z.string()).optional().describe("Programming languages involved"),
   },
   async ({ title, category, complexity, languages }) => {
     const config = getConfig();
@@ -655,7 +663,6 @@ server.tool(
 
     const durationMinutes = Math.round(getSessionDuration() / 60);
 
-    // Write milestone to chain
     const record = appendToChain("milestone", {
       title,
       category,
@@ -664,7 +671,6 @@ server.tool(
       languages: languages ?? [],
     });
 
-    // Store milestone for easy access
     const milestone: Milestone = {
       id: `m_${randomUUID().slice(0, 8)}`,
       session_id: sessionId,
@@ -701,9 +707,6 @@ server.tool(
 );
 
 // ─── Tool 5: Attach ─────────────────────────────────────────────────────────────
-//
-// Attaches a screenshot or video to a milestone. File stays local.
-//
 
 server.tool(
   "useai_attach",
@@ -762,9 +765,6 @@ server.tool(
 );
 
 // ─── Tool 6: Stats ──────────────────────────────────────────────────────────────
-//
-// Reads from LOCAL data only. Zero network calls.
-//
 
 server.tool(
   "useai_stats",
@@ -780,7 +780,7 @@ server.tool(
       "────────────────────────",
       `Streak: ${stats.streak_days} day${stats.streak_days !== 1 ? "s" : ""}`,
       `Total AI-paired hours: ${stats.total_hours}h`,
-      `Total sessions: ${stats.total_sessions}`,
+      `Total sessions: ${stats.total_sessions} (${stats.active_sessions} active, ${stats.sealed_sessions} sealed)`,
       `Chain records: ${stats.chain_records} (${stats.chain_signed ? "Ed25519 signed" : "unsigned"})`,
     ];
 
@@ -828,10 +828,6 @@ server.tool(
 );
 
 // ─── Tool 7: Local Data (Transparency Dashboard) ────────────────────────────────
-//
-// Shows the developer exactly what is stored. Allows toggling settings.
-// Zero network calls. Pure local reads and writes.
-//
 
 server.tool(
   "useai_local_data",
@@ -853,10 +849,7 @@ server.tool(
       writeJson(CONFIG_FILE, config);
       return {
         content: [
-          {
-            type: "text" as const,
-            text: `Milestone tracking: ${config.milestone_tracking ? "ON" : "OFF"}`,
-          },
+          { type: "text" as const, text: `Milestone tracking: ${config.milestone_tracking ? "ON" : "OFF"}` },
         ],
       };
     }
@@ -880,14 +873,22 @@ server.tool(
     if (act === "delete_all") {
       writeJson(SESSIONS_FILE, []);
       writeJson(MILESTONES_FILE, []);
-      writeFileSync(CHAIN_FILE, "", "utf-8");
-      writeJson(CHAIN_TIP_FILE, { hash: "GENESIS", count: 0 });
+      // Clear chain files in both directories
+      for (const dir of [ACTIVE_DIR, SEALED_DIR]) {
+        for (const file of listChainFiles(dir)) {
+          try {
+            writeFileSync(file, "", "utf-8");
+          } catch {
+            // ignore
+          }
+        }
+      }
       return {
         content: [
           {
             type: "text" as const,
             text:
-              "All local useai data deleted (sessions, milestones, chain).\n" +
+              "All local useai data deleted (sessions, milestones, chain files).\n" +
               "Keystore and config preserved.\n" +
               "Server data (if any) can be deleted at useai.dev/settings.",
           },
@@ -899,7 +900,8 @@ server.tool(
       const exportData = {
         sessions: getSessions(),
         milestones: getMilestones(),
-        chain_tip: getChainTip(),
+        active_chain_files: listChainFiles(ACTIVE_DIR),
+        sealed_chain_files: listChainFiles(SEALED_DIR),
         config: getConfig(),
         signing_available: signingAvailable,
         exported_at: new Date().toISOString(),
@@ -910,7 +912,7 @@ server.tool(
         content: [
           {
             type: "text" as const,
-            text: `Data exported to: ${exportPath}\n(Chain log at: ${CHAIN_FILE})`,
+            text: `Data exported to: ${exportPath}\nChain files at: ${ACTIVE_DIR}/ and ${SEALED_DIR}/`,
           },
         ],
       };
@@ -920,15 +922,16 @@ server.tool(
     const config = getConfig();
     const sessions = getSessions();
     const milestones = getMilestones();
-    const tip = getChainTip();
     const published = milestones.filter((m) => m.published);
     const unpublished = milestones.filter((m) => !m.published);
     const withAttachments = milestones.filter((m) => m.attachment !== null);
     const totalSeconds = sessions.reduce((acc, s) => acc + s.duration_seconds, 0);
+    const totalChainRecords = sessions.reduce((acc, s) => acc + s.record_count, 0);
+    const activeFiles = listChainFiles(ACTIVE_DIR);
+    const sealedFiles = listChainFiles(SEALED_DIR);
 
-    // Local storage size
-    let localSize = 0;
-    for (const file of [CHAIN_FILE, SESSIONS_FILE, MILESTONES_FILE, CONFIG_FILE, KEYSTORE_FILE, CHAIN_TIP_FILE]) {
+    let localSize = dirSize(ACTIVE_DIR) + dirSize(SEALED_DIR);
+    for (const file of [SESSIONS_FILE, MILESTONES_FILE, CONFIG_FILE, KEYSTORE_FILE]) {
       try {
         if (existsSync(file)) localSize += statSync(file).size;
       } catch {
@@ -941,14 +944,20 @@ server.tool(
       "══════════════════════════════════════",
       "",
       "STORED LOCALLY (~/.useai/):",
-      `  Sessions recorded: ${sessions.length}`,
+      `  Sealed sessions: ${sessions.length}`,
+      `  Active sessions: ${activeFiles.length} (running now on this machine)`,
       `  Total tracked time: ${formatDuration(totalSeconds)}`,
-      `  Chain records: ${tip.count}`,
+      `  Chain records: ${totalChainRecords} across ${sealedFiles.length} chain files`,
       `  Chain integrity: ${signingAvailable ? "Ed25519 signed" : "Unsigned (signing unavailable)"}`,
       `  Milestones (unpublished): ${unpublished.length}`,
       `  Milestones (published): ${published.length}`,
       `  Attachments: ${withAttachments.length}`,
       `  Local storage size: ${formatFileSize(localSize)}`,
+      "",
+      "SESSION ISOLATION:",
+      "  Each parallel session gets its own chain file.",
+      "  Multiple AI tools can run simultaneously without conflicts.",
+      `  Chain files: ${ACTIVE_DIR}/ (active) → ${SEALED_DIR}/ (completed)`,
       "",
       "NETWORK CALLS MADE BY MCP SERVER: ZERO",
       "  Data only leaves this machine when YOU run:",
@@ -971,8 +980,7 @@ server.tool(
       lines.push("", "UNPUBLISHED MILESTONES (local only):");
       for (const m of unpublished.slice(-10)) {
         const attach = m.attachment ? ` [${m.attachment.type}]` : "";
-        const signed = m.chain_hash ? " · chained" : "";
-        lines.push(`  ${m.id}: "${m.title}" — ${m.category}, ${m.duration_minutes}m${attach}${signed}`);
+        lines.push(`  ${m.id}: "${m.title}" — ${m.category}, ${m.duration_minutes}m${attach}`);
       }
       if (unpublished.length > 10) {
         lines.push(`  ... and ${unpublished.length - 10} more`);
@@ -1005,11 +1013,9 @@ server.tool(
 async function main() {
   ensureDir();
 
-  // Initialize Ed25519 keystore (generates keypair on first run)
   try {
     initKeystore();
   } catch {
-    // Signing unavailable — chain will record "unsigned" entries
     signingAvailable = false;
   }
 

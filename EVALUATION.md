@@ -205,7 +205,7 @@ With showcase:
 
 #### Hash Chain
 
-Every event the MCP server records is appended to `~/.useai/data/chain.jsonl`. Each record contains:
+Every event the MCP server records is appended to a **per-session chain file** at `~/.useai/data/active/{session_id}.jsonl`. Each record contains:
 
 - **SHA-256 hash** of (record data + previous record's hash) — creates the chain
 - **Ed25519 signature** of the hash — proves the MCP server wrote it
@@ -339,11 +339,14 @@ The MCP server exposes **7 tools, all 100% local.** Zero network calls.
 ├── keystore.json          # Encrypted Ed25519 private key + public key
 ├── config.json            # Settings (sync schedule, privacy toggles)
 ├── data/
-│   ├── chain.jsonl        # Append-only signed hash chain (JSONL format)
-│   ├── chain-tip.json     # Last hash + record count (for O(1) appends)
-│   ├── sessions.json      # Sealed session summaries
+│   ├── active/            # Per-session chain files (running sessions)
+│   │   └── {session_id}.jsonl
+│   ├── sealed/            # Per-session chain files (completed sessions)
+│   │   └── {session_id}.jsonl
 │   └── milestones.json    # Milestones with publish status + attachment refs
 ```
+
+**Per-session isolation:** Each MCP instance writes to its own chain file (`active/{session_id}.jsonl`). Multiple parallel sessions on the same machine never conflict — each process owns its own chain. Chain tip is kept in memory (only this process writes to this chain). On session end, the chain file is atomically moved from `active/` to `sealed/`.
 
 **Chain file format (JSONL — one record per line):**
 - Append: O(1) — just write a new line
@@ -434,8 +437,8 @@ Developer's Machine                              useai.dev
 │  ~/.useai/                    │    │  ├─ Profiles                │
 │  ├─ keystore.json             │    │  ├─ Leaderboard             │
 │  ├─ config.json               │    │  ├─ Explore                 │
-│  ├─ data/chain.jsonl          │    │  └─ Dashboard               │
-│  ├─ data/sessions.json        │    │                             │
+│  ├─ data/active/              │    │  └─ Dashboard               │
+│  ├─ data/sealed/              │    │                             │
 │  └─ data/milestones.json      │    │                             │
 │                               │    │                             │
 │  CLI (useai)                  │    │                             │
@@ -712,7 +715,7 @@ Install MCP → Use your AI tools normally
 | "More AI" isn't "better" | High | Medium | Frame as "proficiency" not "superiority." Build portfolio proves capability, not just hours |
 | npm name conflict | Low | Happened | Published as @devness/useai + useai-dev alias |
 | Competitor copies MCP approach | Medium | Low | First-mover + signed chain + verification system + network effects |
-| Large chain files | Low | Medium | JSONL append-only format, chain-tip for O(1) appends, periodic compaction in future |
+| Large chain files | Low | Medium | Per-session isolation keeps files small, JSONL append-only format, in-memory chain tip for O(1) appends |
 
 ---
 
