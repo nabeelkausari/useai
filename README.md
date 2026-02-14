@@ -94,7 +94,7 @@ All tools are 100% local. Zero network calls.
 
 | Tool | Description |
 |------|-------------|
-| `useai_checkin` | Start tracking a session. Records tool and task type to local chain. |
+| `useai_session_start` | Start tracking a session. Records tool and task type to local chain. |
 | `useai_heartbeat` | Periodic ping during long sessions. Local only. |
 | `useai_session_end` | End session with a cryptographically sealed summary. |
 | `useai_milestone` | Record a completed feature/fix (local only, never auto-sent). |

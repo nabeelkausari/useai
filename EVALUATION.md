@@ -308,7 +308,7 @@ The MCP server exposes **5 tools, all 100% local.** Zero network calls.
 
 | Tool | What It Does | Where Data Goes |
 |------|-------------|-----------------|
-| `useai_checkin` | Start session, write to chain | Local only |
+| `useai_session_start` | Start session, write to chain | Local only |
 | `useai_heartbeat` | Periodic ping, write to chain | Local only |
 | `useai_session_end` | End session, create seal, write to chain | Local only |
 | `useai_milestone` | Record a completed task, write to chain | Local only |
