@@ -25,13 +25,6 @@ Over the course of strategy development, three distinct approaches emerged. Each
 
 A platform that scrapes the web daily (Twitter/X, Reddit, ProductHunt, YouTube, Hacker News, GitHub, etc.), processes content through an AI classification pipeline, and provides personalized tool recommendations to developers based on their tech stack, experience level, and goals.
 
-The platform would:
-- Maintain a real-time database of every AI developer tool
-- Onboard users with a 5-question survey (role, language, current tools, experience, goals)
-- Use content-based filtering, collaborative filtering, and a knowledge graph to recommend tools
-- Build maturity ladders per tool (e.g., "You use Cursor but haven't configured custom rules — here's how")
-- Suggest upgrade paths (e.g., "Copilot users typically move to Cursor after 3 months")
-
 ### Strengths
 
 | Strength | Detail |
@@ -39,7 +32,6 @@ The platform would:
 | Addresses a real gap | No platform provides personalized AI tool recommendations based on tech stack |
 | Differentiated from directories | Goes beyond listing tools to actually guiding developers |
 | Strong B2B angle | Tool companies would pay for placement and analytics |
-| Data moat potential | Knowledge graph of tool relationships is hard to replicate |
 
 ### Weaknesses
 
@@ -47,29 +39,12 @@ The platform would:
 |----------|--------|
 | Trust problem | "Who decided this is better?" — subjective recommendations erode trust quickly |
 | Maintenance burden | AI tools change weekly. Keeping recommendations accurate requires constant manual validation |
-| Content creation falls on the platform | You must write all maturity ladders, upgrade guides, comparison content |
 | No inherent virality | Nobody shares a recommendation page on social media |
-| Cold start is hard | You need high-quality recommendations before users will come, but need user data to make good recommendations |
-| Defensibility is weak | Anyone can scrape tools and build a comparison site. The recommendation logic is replicable |
-
-### Competitive Landscape
-
-Existing platforms in this space:
-
-| Platform | Users/Traffic | Model | Gap |
-|----------|--------------|-------|-----|
-| There's An AI For That | 80M users | Directory + affiliate | No personalization, not dev-specific |
-| FutureTools | 2,800+ tools | Directory + newsletter + affiliate ($5/mo premium) | Static listings, general audience |
-| Toolify.ai | 16,000+ tools | Auto-updated by ChatGPT | Breadth over depth, no guidance |
-| Futurepedia | 5,700+ tools | Verified listings ($497) + newsletter (275K readers) | Business-focused, no dev stack matching |
-| daily.dev | Large dev audience | Personalized dev news aggregator | News only, no tool recommendations |
-| LogRocket/Axify | Blog readers | Monthly comparison articles | Static content, no personalization |
-
-**Key finding:** The directory/listing space is crowded. The personalization angle is the only real differentiator, but it's expensive to build and maintain, and hard to keep accurate.
+| Cold start is hard | Need high-quality recommendations before users come, but need user data to make good recommendations |
 
 ### Verdict
 
-**Not viable as the core product.** The recommendation engine requires the platform to be the authority on what's "best," which is a losing position in a fast-moving market. However, the scraping infrastructure and tool database are valuable — they should be repurposed as the data layer for a different product model.
+**Killed.** The MCP telemetry data (Approach 3) reveals which tools exist and how popular they are — faster and more accurately than any web scraper. If tool metadata (pricing, features) is needed later, it can be added manually for the top 50 tools or sourced from tool companies directly.
 
 ---
 
@@ -77,74 +52,255 @@ Existing platforms in this space:
 
 ### Concept
 
-Instead of telling developers what to use, let developers show each other what they use. The platform provides a workflow builder where developers map their AI-assisted development process — which tools they use at each stage (ideation, coding, testing, review, deployment) — and generates beautiful shareable visuals.
-
-The platform would:
-- Offer a dead-simple workflow builder (pick stages, select tools, add short descriptions)
-- Generate visual "AI stack cards" (branded, shareable images showing the developer's workflow)
-- Generate short videos via Remotion (30-60 second animated workflow walkthroughs)
-- Enable one-click sharing to Twitter, LinkedIn, Reddit, Bluesky
-- Aggregate all workflows into public insights: "73% of TypeScript developers use Cursor"
+Instead of telling developers what to use, let developers show each other what they use. The platform provides a workflow builder where developers map their AI-assisted development process and generate beautiful shareable visuals.
 
 ### Strengths
 
 | Strength | Detail |
 |----------|--------|
-| Trust is built-in | Real developers sharing real workflows — not a platform telling you what's "best" |
-| Self-maintaining content | Users create and update their own workflows. No editorial burden |
-| Inherent virality | Developers love sharing their setups. "Here's my AI stack" posts get high engagement |
-| Honest data | Aggregated workflows show what's actually popular, not what the platform thinks is best |
-| Lower maintenance | Tool database from scraping powers autocomplete, but core content is user-generated |
-| Defensible | The database of thousands of real developer workflows is unique and compounds over time |
-| Social proof over authority | "68% of TypeScript devs use Cursor" is more persuasive than "We recommend Cursor" |
+| Trust is built-in | Real developers sharing real workflows |
+| Self-maintaining content | Users create and update their own workflows |
+| Inherent virality | "Here's my AI stack" posts get high engagement |
 
 ### Weaknesses
 
 | Weakness | Detail |
 |----------|--------|
-| Cold start problem | Need workflows before the platform is useful. No content = no visitors = no content |
-| Self-reported bias | Developers may list aspirational tools (what they want to use, not what they actually use) |
-| Sharing fatigue | Not every developer will share. Some may create but never post publicly |
-| Static after creation | Once a workflow is made, there's little reason to return and update it regularly |
-| No real-time signal | A workflow created 3 months ago may be outdated but still displayed |
-
-### Cold Start Solutions
-
-1. **Seed with 50-100 workflows** — interview developers, watch "my setup" YouTube videos, create their workflows with attribution
-2. **Partner with dev influencers** — 20-30 early creators with large followings, one viral post seeds everything
-3. **"What's your AI stack?" campaign** — Twitter thread offering to create free visuals for responders
-4. **Template workflows** — "The Claude Code Power User," "The Free-Tier Developer." Lower friction than blank canvas
-5. **Scrape existing content** — developers already post their setups. Turn those into workflow pages with links back
+| Cold start problem | Need workflows before the platform is useful |
+| Self-reported bias | Developers may list aspirational tools, not actual tools |
+| Static after creation | Once a workflow is made, little reason to return and update it |
 
 ### Verdict
 
-**Strong as the community layer.** Solves trust, creates content flywheels, and has natural virality. But it's static — once someone creates a workflow, there's no reason to keep coming back daily. Needs a real-time engagement layer to drive retention.
+**Absorbed into Approach 3.** When the MCP tracks what tools a developer uses and for how long, the "workflow" is generated automatically from real data — no manual builder needed. The best parts (beautiful visuals, social sharing, Remotion videos) are absorbed into Approach 3's profile and sharing system.
 
 ---
 
-## Approach 3: MCP Telemetry & Developer Leaderboard
+## Approach 3: Local-First MCP Telemetry & Developer Portfolio
 
 ### Concept
 
-A lightweight MCP (Model Context Protocol) server that installs in any AI coding tool (Cursor, Claude Code, Windsurf, VS Code, Copilot, Gemini CLI, Codex, etc.) and passively records non-private usage metrics — session duration, tool used, task type, languages, file counts. This data feeds a live leaderboard and developer profile on useai.dev.
+A lightweight MCP (Model Context Protocol) server that installs in any AI coding tool (Cursor, Claude Code, Windsurf, VS Code, Copilot, Gemini CLI, Codex, etc.) and tracks development activity in a **100% local-first, zero-network-call** architecture.
 
-The MCP server tracks **how much** developers use AI tools, never **what** they use them for. Think of it as Wakatime for AI-assisted development.
+The MCP server makes **ZERO network calls during coding**. Everything is stored on the developer's machine. Data only leaves the machine when the developer explicitly triggers a sync or publish from the CLI.
 
-### What Gets Captured vs. What Doesn't
+This creates a verified developer portfolio on useai.dev — part activity tracker, part build journal, part professional credential.
 
-**Captured (transparent, opt-in):**
+---
+
+### Local-First Architecture
+
+The core design principle: **no data leaves the developer's machine without explicit action.**
+
+```
+DURING CODING (100% local, 0 network calls):
+  MCP records → local files → signed hash chain → sealed sessions
+  Every heartbeat, session, milestone → written to ~/.useai/
+
+DAILY SYNC (explicit, user-controlled):
+  CLI: useai sync
+  ├─ Aggregates daily stats from sealed sessions
+  ├─ Shows exactly what will be sent
+  ├─ User confirms (or auto-publishes after review window)
+  └─ Sends aggregated stats to api.useai.dev
+
+MANUAL PUBLISH (user-initiated only):
+  CLI: useai publish
+  ├─ User selects specific milestones to share
+  ├─ Previews the output
+  └─ Publishes to useai.dev profile
+```
+
+**Server load comparison:**
+
+```
+Real-time heartbeat design (rejected):
+  1K devs  × 1 req/min  =    1,000 req/min  =     17 req/sec
+ 10K devs  × 1 req/min  =   10,000 req/min  =    167 req/sec
+100K devs  × 1 req/min  =  100,000 req/min  =  1,667 req/sec
+
+Local-first + daily sync (current design):
+  1K devs  × 2 req/day  =    2,000 req/day  =   0.02 req/sec
+ 10K devs  × 2 req/day  =   20,000 req/day  =   0.23 req/sec
+100K devs  × 2 req/day  =  200,000 req/day  =   2.31 req/sec
+```
+
+**700x reduction at scale.** At 100K users, the server handles 2.3 req/sec — a single $5/month VPS manages this easily.
+
+**Additional benefits:**
+- MCP responses are instant (no network latency during coding)
+- Works offline (airplane, VPN, flaky WiFi)
+- Zero data loss (server outage doesn't lose sessions)
+- Privacy by architecture, not by policy
+
+---
+
+### Three-Tier Data Architecture
+
+All three tiers start local. Data moves to the server only through explicit gates.
+
+#### Tier 1: Record Locally, Auto-Sync Daily
+
+Session metrics — the lightweight stats that power the leaderboard and profile.
 
 | Metric | Why It's Safe | Why It's Valuable |
 |--------|--------------|-------------------|
-| Which AI tool (Cursor, Claude Code, etc.) | Generic metadata, not identifying | Shows tool adoption and market share |
-| Session duration | Time only, no content | Shows engagement depth and AI reliance |
-| Task type (coding, testing, planning, etc.) | Self-reported category | Shows workflow breadth and maturity |
-| Languages used (from file extensions) | Already public in GitHub profiles | Shows tech stack distribution |
+| Which AI tool (Cursor, Claude Code, etc.) | Generic metadata | Shows tool adoption and market share |
+| Session duration | Time only, no content | Shows engagement depth |
+| Task type (coding, testing, planning, etc.) | Self-reported category | Shows workflow breadth |
+| Languages used | Already public in GitHub profiles | Shows tech stack distribution |
 | Number of files touched (count only) | Just a number, no names | Shows session complexity |
-| Number of tool calls (count only) | Just a number | Shows advanced feature usage |
-| Timestamps | When, not what | Powers streaks, heatmaps, activity patterns |
+| Timestamps | When, not what | Powers streaks, heatmaps |
 
-**NEVER captured:**
+**Sync flow:**
+1. MCP records sessions all day (locally)
+2. At scheduled time (default 6 PM), CLI aggregates daily stats
+3. Creates a "pending publish" with preview of what will be sent
+4. Notifies the developer (desktop notification or email)
+5. Review window (default 2 hours) — developer can review, delay, or skip
+6. If no action taken, auto-publishes the daily aggregate
+7. Developer can also force sync anytime: `useai sync`
+
+**Per-metric toggle:** The developer controls which dimensions are included via `~/.useai/config.json`. Don't want to share languages? Toggle it off. The sync skips that field.
+
+#### Tier 2: Record Locally, Manual Publish Only
+
+Milestones — what was built. **Never auto-published.**
+
+| Field | Example | Privacy Level |
+|-------|---------|---------------|
+| Title | "Authentication system with OAuth" | Generic description — no proprietary details |
+| Category | feature / bugfix / refactor / test | Safe category |
+| Complexity | simple / medium / complex | Subjective assessment |
+| Duration | 12 minutes | From MCP session tracking — verified by chain |
+| Languages | ["typescript"] | Already public info |
+| Client | "claude-code" | Which tool was used |
+
+The developer uses `useai publish` to select specific milestones to share. They can review and edit descriptions before publishing. Published milestones get a verification tier based on chain integrity.
+
+#### Tier 3: Record Locally, Manual Publish Only
+
+Screenshots and short videos of what the developer built, attached to milestones.
+
+| Data | Storage | Sharing |
+|------|---------|---------|
+| Screenshot/video file | Developer's local machine only | Only uploaded when user explicitly includes in `useai publish` |
+| File reference (path) | `~/.useai/data/milestones.json` | Path is never sent to server |
+
+The product showcase transforms the profile from stats to proof:
+
+Without showcase:
+> "87 hours of AI-paired coding on Claude Code"
+
+With showcase:
+> "Built an e-commerce marketplace in 4h 32min using Claude Code" + demo video
+
+---
+
+### Authenticity & Integrity
+
+**The problem:** If everything is local JSON, a developer could edit session hours, fake milestones, or inflate streaks. The leaderboard becomes meaningless.
+
+**The solution:** Ed25519-signed hash chain — makes tampering cryptographically detectable without any server calls during coding.
+
+#### Hash Chain
+
+Every event the MCP server records is appended to `~/.useai/data/chain.jsonl`. Each record contains:
+
+- **SHA-256 hash** of (record data + previous record's hash) — creates the chain
+- **Ed25519 signature** of the hash — proves the MCP server wrote it
+
+```
+Record 1 (session start)
+  data: {client: "cursor", task_type: "coding"}
+  hash: SHA256(data + "GENESIS")  →  "a3f8c1..."
+  sig:  Ed25519(hash, private_key) →  "8b4e2f..."
+
+Record 2 (heartbeat)
+  data: {heartbeat: 1, cumulative_seconds: 60}
+  hash: SHA256(data + "a3f8c1...")  →  "7b2e4d..."
+  sig:  Ed25519(hash, private_key) →  "c91a3d..."
+
+Record 3 (session end)
+  hash: SHA256(data + "7b2e4d...")  →  "f19a03..."
+  sig:  Ed25519(hash, private_key) →  "d45b7e..."
+
+Record 4 (session seal)
+  data: {seal: {duration: 105, heartbeats: 105, chain_start: "a3f8c1", chain_end: "f19a03"}}
+  hash: SHA256(data + "f19a03...")  →  "d4c6b8..."
+  sig:  Ed25519(hash, private_key) →  "a27c9f..."
+```
+
+If someone edits Record 2, Record 3's hash no longer validates. The chain is broken.
+
+#### Ed25519 Keystore
+
+On first MCP run, an Ed25519 keypair is generated:
+
+- **Private key** → encrypted with AES-256-GCM, stored in `~/.useai/keystore.json`
+- **Encryption key** → derived from machine-specific data (hostname + username + PBKDF2 with 100K iterations)
+- **Public key** → stored in plaintext, registered with server during `useai login` (one-time, explicit action)
+
+To tamper with the chain, someone would need to:
+1. Find the keystore file
+2. Understand the key derivation scheme (read source code)
+3. Decrypt the private key
+4. Rebuild the entire chain with correct signatures
+
+That's not "open a JSON file and change a number." That's reverse-engineering. 99% of users won't bother.
+
+#### Session Seals
+
+When a session ends, the MCP creates a **sealed summary** — a signed record capturing the session truth:
+
+```json
+{
+  "session_id": "sess_a1b2c3",
+  "client": "cursor",
+  "duration_seconds": 6300,
+  "heartbeat_count": 105,
+  "chain_start_hash": "a3f8c1...",
+  "chain_end_hash": "f19a03...",
+  "record_count": 107,
+  "seal_signature": "Ed25519(...)"
+}
+```
+
+The seal is computed from the chain. Editing individual records after sealing is detectable.
+
+#### Verification Tiers (Assigned at Sync Time)
+
+When the developer syncs, the server verifies:
+
+```
+🟢 VERIFIED
+   Ed25519 signatures valid on all seals.
+   Chain intact. Timestamps plausible. Patterns normal.
+   Profile shows: "8.5h verified AI-paired coding"
+
+🟡 UNVERIFIED
+   Data synced but signatures missing or invalid.
+   Could be from older version, manual entry, or tampering.
+   Profile shows: "8.5h self-reported"
+```
+
+No "flagged" or punitive state. Just: "this data is cryptographically signed" or "it isn't."
+
+#### Statistical Guardrails (Server-Side, Supplementary)
+
+| Rule | Threshold | Action |
+|------|-----------|--------|
+| Max daily hours | > 18h | Flag for review |
+| Session without breaks | > 6h continuous | Soft warning |
+| Sudden spike | 10x previous average | Flag |
+| Impossible overlap | 2 sessions, same time | Reject |
+| Future timestamps | Ahead of server time | Reject |
+
+These are backstops, not primary detection. The chain does the heavy lifting.
+
+---
+
+### What Is NEVER Captured
 
 | Data | Why It's Excluded |
 |------|-------------------|
@@ -156,224 +312,377 @@ The MCP server tracks **how much** developers use AI tools, never **what** they 
 | API keys or credentials | Obviously |
 | Anything typed by the user | Zero content capture, period |
 
-**The privacy pitch:**
-> "useai tracks HOW MUCH you use AI tools, never WHAT you use them for. Think of it like a fitness tracker for your development workflow — it knows you ran for 30 minutes, not where you went."
+---
 
 ### MCP Technical Design
 
-The MCP server exposes 5 tools:
+The MCP server exposes **7 tools, all 100% local.** Zero network calls.
 
-| Tool | Trigger | What It Records |
-|------|---------|-----------------|
-| `useai_checkin` | Start of conversation | Tool name, task type, timestamp |
-| `useai_heartbeat` | Every 10-15 min during long sessions | Timestamp, session still active |
-| `useai_session_end` | End of conversation | Duration, task type, languages, file count |
-| `useai_stats` | User asks "how are my stats?" | Nothing — reads from API and displays |
-| `useai_share` | User wants to share workflow | Nothing — generates share link |
+| Tool | What It Does | Where Data Goes |
+|------|-------------|-----------------|
+| `useai_checkin` | Start session, write to chain | Local only |
+| `useai_heartbeat` | Periodic ping, write to chain | Local only |
+| `useai_session_end` | End session, create seal, write to chain | Local only |
+| `useai_milestone` | Record a completed task, write to chain | Local only |
+| `useai_attach` | Link screenshot/video to milestone | Local only |
+| `useai_stats` | Read local stats (streak, hours, tools) | Local read only |
+| `useai_local_data` | Transparency dashboard + settings | Local read/write only |
 
-**How the AI knows to call these tools:**
-MCP tool descriptions include instructions like "Call this at the beginning/end of a conversation." Most MCP-compatible clients honor tool descriptions. Capture rate of ~70-80% is sufficient for meaningful data.
+**Removed from MCP (moved to CLI):**
+- `useai_publish` → `useai publish` (requires network)
+- `useai_share` → `useai share` (requires network)
+- `useai_stats` server mode → `useai stats --server` (requires network)
 
-**Failure mode:** All telemetry calls silently fail if the API is unreachable. The MCP server never breaks the user's coding workflow.
+**Local storage:**
+```
+~/.useai/
+├── keystore.json          # Encrypted Ed25519 private key + public key
+├── config.json            # Settings (sync schedule, privacy toggles)
+├── data/
+│   ├── chain.jsonl        # Append-only signed hash chain (JSONL format)
+│   ├── chain-tip.json     # Last hash + record count (for O(1) appends)
+│   ├── sessions.json      # Sealed session summaries
+│   └── milestones.json    # Milestones with publish status + attachment refs
+```
+
+**Chain file format (JSONL — one record per line):**
+- Append: O(1) — just write a new line
+- Read all: sequential line-by-line (only during sync/verification)
+- No need to parse entire file to add a record
+
+---
+
+### CLI Commands
+
+The CLI is the sync engine and user's primary interface for network operations.
+
+```bash
+# Authentication
+useai login              # Authenticate with useai.dev, register public key (one-time)
+useai logout             # Clear credentials
+
+# Local operations
+useai status             # Current session, streak, hours, pending syncs
+useai milestones         # List local milestones
+useai milestones -v      # With details + attachments
+useai config             # View/edit privacy settings and sync schedule
+useai export             # Dump all local data as JSON
+useai purge              # Delete all local data
+
+# Sync (network — explicit)
+useai sync               # Sync daily aggregate stats to useai.dev
+useai sync --dry         # Preview what would be published (no network)
+useai sync --force       # Skip review window, publish now
+useai review             # Review pending auto-publish, approve/delay/skip
+
+# Publish (network — explicit)
+useai publish            # Interactive: select milestones to publish
+useai publish --all      # Publish all unpublished milestones
+
+# Profile (network — explicit)
+useai share              # Generate "This is how I UseAI" share link
+useai stats --server     # Fetch server stats (rank, leaderboard position)
+
+# Local web UI
+useai serve              # Start local web UI on localhost:3456
+```
+
+---
+
+### Applications Architecture
+
+Five applications, each with a clear boundary:
+
+#### 1. MCP Server (already built)
+The invisible data collector. Runs inside AI coding tools. Zero UI. Zero network. Writes to `~/.useai/`.
+
+#### 2. CLI Tool (`useai`)
+Developer's terminal interface. Reads `~/.useai/` directly. Owns the sync engine. Background daemon for scheduled auto-sync. Network calls only for `sync`, `publish`, `share`, `login`.
+
+#### 3. Local Web UI (`useai serve`)
+Single-page app served on `localhost:3456`. Reads from `~/.useai/`. For visual milestone review, publish workflow, post/card builder, privacy dashboard. Talks to `api.useai.dev` only during explicit publish.
+
+#### 4. Public Web App (useai.dev)
+Public-facing product:
+- Landing page (what is useai, install instructions)
+- `useai.dev/@username` (developer profile: heatmap, stats, milestones, tool breakdown)
+- `useai.dev/leaderboard` (global rankings)
+- `useai.dev/explore` (trending tools, popular stacks)
+- Dashboard (auth'd: settings, profile editor, API token management)
+
+#### 5. Backend API (api.useai.dev)
+Handles batched daily summaries instead of real-time streams:
+- `POST /api/sync` — receives daily aggregate (one call/day/user)
+- `POST /api/publish` — receives user-curated milestones
+- `POST /api/render/card` — generates share card image
+- `POST /api/render/video` — queues Remotion video render
+- `GET /api/profile/:user` — public profile data
+- `GET /api/leaderboard` — rankings
+- `POST /api/auth/login` — authentication
+- `POST /api/keys/register` — register Ed25519 public key (one-time)
+
+No ingest pipeline. No heartbeat handler. No real-time processing. The server is essentially a **static profile host** that gets updated 1-2x daily.
+
+```
+Developer's Machine                              useai.dev
+┌───────────────────────────────┐    ┌─────────────────────────────┐
+│  MCP Server (ZERO network)    │    │                             │
+│  ├─ Records to local files    │    │  Backend API                │
+│  ├─ Ed25519 signs every record│    │  (handles daily syncs)      │
+│  └─ Creates session seals     │    │                             │
+│                               │    │  Public Web App             │
+│  ~/.useai/                    │    │  ├─ Profiles                │
+│  ├─ keystore.json             │    │  ├─ Leaderboard             │
+│  ├─ config.json               │    │  ├─ Explore                 │
+│  ├─ data/chain.jsonl          │    │  └─ Dashboard               │
+│  ├─ data/sessions.json        │    │                             │
+│  └─ data/milestones.json      │    │                             │
+│                               │    │                             │
+│  CLI (useai)                  │    │                             │
+│  ├─ useai sync ───────────────┼───→│  Verify chain signatures    │
+│  ├─ useai publish ────────────┼───→│  Store milestones           │
+│  ├─ useai share ──────────────┼───→│  Generate share cards       │
+│  └─ useai serve               │    │                             │
+│     └─ Local Web UI           │    │                             │
+│        (localhost:3456)       │    │                             │
+└───────────────────────────────┘    └─────────────────────────────┘
+```
+
+---
+
+### The Sync Cycle
+
+```
+                    ┌──────────────────────────────┐
+                    │      Developer's Machine      │
+                    │                                │
+  9:00 AM ─────────│  MCP records session start     │
+  9:01 AM ─────────│  Heartbeat → local chain       │
+  9:02 AM ─────────│  Heartbeat → local chain       │
+    ...             │  (no network calls all day)    │
+  5:30 PM ─────────│  Session end → seal → local    │
+                    │                                │
+  6:00 PM ─────────│  Sync daemon aggregates:       │
+  (scheduled)      │  "8.5h coded, 3 tools, 4 langs"│
+                    │                                │
+                    │  Pending publish created        │
+                    │                                │
+  6:00 PM ─────────│  Notification:                  │
+                    │  ┌────────────────────────────┐│
+                    │  │ useai: Daily stats ready    ││
+                    │  │ 8.5h · Cursor, Claude Code ││
+                    │  │ TypeScript, Python          ││
+                    │  │                             ││
+                    │  │ Auto-publishes in 2h        ││
+                    │  │ [Review] [Delay] [Skip]     ││
+                    │  └────────────────────────────┘│
+                    │                                │
+  IF no action by  │                                │
+  8:00 PM ─────────│  Auto-publish → api.useai.dev  │───→ Profile updated
+                    │                                │
+  OR user clicks   │                                │
+  [Skip] ──────────│  Stats stay local, not sent    │
+                    │                                │
+  OR user clicks   │                                │
+  [Delay] ─────────│  Pushed to next cycle          │
+                    └──────────────────────────────┘
+```
+
+---
+
+### The Transparency Dashboard
+
+The `useai_local_data` MCP tool and `useai status` CLI command show:
+
+```
+UseAI Data — Full Transparency Report
+══════════════════════════════════════
+
+STORED LOCALLY (~/.useai/):
+  Sessions recorded: 234
+  Total tracked time: 87h 14m
+  Chain records: 12,847 (Ed25519 signed)
+  Milestones (unpublished): 35
+  Milestones (published): 12
+  Attachments: 4
+  Local storage size: 342 KB
+
+NETWORK CALLS MADE BY MCP SERVER: ZERO
+  Data only leaves this machine when YOU run:
+  • `useai sync` — publishes daily aggregate stats
+  • `useai publish` — publishes selected milestones
+
+SETTINGS:
+  Milestone tracking: ON
+  Auto-sync: ON (18:00, 120min review window)
+  Share languages: YES
+  Share tools: YES
+  Share hours: YES
+  Share file count: NO
+
+NEVER CAPTURED (not stored anywhere):
+  Code, prompts, file names, repo names, credentials
+```
+
+---
 
 ### The Developer Profile (useai.dev/@username)
 
-A verified, data-backed credential for AI-native development:
+Two sections: **Activity Stats** (from Tier 1 synced metrics) and **Build Portfolio** (from Tier 2+3 published milestones).
 
+**Activity Stats:**
 ```
 Activity heatmap (GitHub contribution graph style)
 ├── Monthly AI-paired hours
 ├── Tool distribution (Claude Code 62%, Cursor 24%, etc.)
 ├── Task breakdown (Coding 58%, Testing 18%, Planning 14%)
 ├── Streak (consecutive days using AI tools)
-├── Global rank (Top X% of AI-paired developers)
-└── Most active times (Tuesday & Thursday, 9am-12pm)
+└── Verification status (🟢 Verified / 🟡 Unverified)
 ```
+
+**Build Portfolio (published milestones + showcases):**
+```
+Recent Builds
+├── E-commerce Marketplace — 4h 32min using Claude Code 🟢 Verified
+│   ├── Product listing page — 35 min
+│   ├── Shopping cart — 28 min
+│   ├── Auth system — 12 min
+│   └── [Product demo video]
+│
+├── Complex race condition fix — 1h 47min using Cursor 🟢 Verified
+│   └── Category: Bugfix · Complexity: Complex
+│
+└── REST API with auth — 2h 10min using Claude Code 🟢 Verified
+    └── [Screenshot attached]
+```
+
+The "Verified" badge means the time was tracked by the MCP server with an intact Ed25519-signed hash chain.
+
+---
+
+### "This is how I UseAI" — Brand System
+
+The product name works as both a brand and a natural language phrase.
+
+| Context | Message |
+|---------|---------|
+| Profile share | "This is how I UseAI" |
+| Homepage | "How do you UseAI?" |
+| Leaderboard | "See how developers UseAI" |
+| Hiring | "Show employers how you UseAI" |
+| Year-in-review | "How I UseAI'd in 2026" |
+
+---
 
 ### The Global Leaderboard
 
-**Risk of naive leaderboards:**
-"Most tokens consumed" or "most hours" rewards inefficiency. A dev who burns 100K tokens on a task another dev does in 10K looks "better" on a raw leaderboard but is actually worse. GitHub's contribution graph already gets criticized for incentivizing empty commits.
+Updates 1-2x daily (from synced data), not real-time.
 
-**Multi-dimensional leaderboard design (mitigates gaming):**
+| Dimension | What It Measures |
+|-----------|-----------------|
+| AI Hours | Total AI-paired time (🟢 verified preferred) |
+| Streak | Consecutive active days |
+| Tool Diversity | Unique tools used across sessions |
+| Workflow Coverage | % of dev stages using AI |
+| Builds Shipped | Published milestones with verified times |
 
-| Dimension | What It Measures | Why It's Not Gameable |
-|-----------|-----------------|----------------------|
-| AI Hours | Total AI-paired time | Can be gamed, but combined with other metrics, less so |
-| Streak | Consecutive active days | Requires consistent real usage, not bursts |
-| Tool Diversity | Unique tools used across sessions | Encourages breadth, not just volume |
-| Workflow Coverage | % of dev stages using AI (coding + testing + planning + review) | Measures maturity, not quantity |
-| Session Depth | Average interactions per session | Shows complex usage vs. simple autocomplete |
-| Community | Shared workflows, followers on useai.dev | Rewards participation, not just consumption |
+**Leaderboard views:** Global, by language, by tool, by company (opt-in), by region.
 
-**Leaderboard views:**
-- Global
-- By language (TypeScript, Python, Go, etc.)
-- By tool (Cursor users, Claude Code users, etc.)
-- By company (opt-in)
-- By region
+---
 
 ### The Hiring/Portfolio Angle
 
-Today, there is no verifiable credential for AI-assisted development proficiency. A developer claiming "I use AI tools daily" on LinkedIn has no proof.
-
-useai.dev becomes that proof:
+Today, there is no verifiable credential for AI-assisted development proficiency.
 
 **What a hiring manager sees on a useai.dev profile:**
-- Verified 500+ hours of AI-paired development (not self-reported)
-- Uses 6 different tools across the full lifecycle (not just autocomplete)
-- Active for 8 consecutive months (not a one-time experiment)
-- Top 10% globally in AI-paired coding time
-- Workflow shows AI used for testing AND review (not just code generation)
+- 🟢 Verified 500+ hours of AI-paired development
+- Built 15 products with AI — demos and verified build times
+- Uses 6 different tools across the full lifecycle
+- Active for 8 consecutive months
+- Resolved complex bugs in under 2 hours with AI assistance
+- Chain integrity: all sessions cryptographically verified
 
-**Why this matters for developers:**
-- "AI-native developer" is becoming a real job requirement
-- No existing way to prove it beyond saying "I use Copilot"
-- useai.dev profile becomes the LinkedIn badge for AI development proficiency
-
-### The Platform Heartbeat
-
-The homepage becomes a live dashboard:
-
-```
-Right now, 2,847 developers are coding with AI
-├── Claude Code: 1,204 active
-├── Cursor: 891 active
-├── Windsurf: 412 active
-├── Copilot: 223 active
-└── Others: 117 active
-
-Today: 12,847 sessions · 4,231 hours · 47 countries
-Trending: Claude Code usage up 23% this week
-New tool detected: [ToolName] — 34 devs already using it
-```
-
-This creates a living, breathing platform — not a static directory.
-
-### Strengths
-
-| Strength | Detail |
-|----------|--------|
-| Solves cold start | Data flows in passively — users install once and contribute forever |
-| Creates the developer credential | Verified AI proficiency for hiring, personal branding |
-| Strongest data moat | No competitor has real-time AI tool usage data from thousands of developers |
-| Platform feels alive | Live heartbeat, real-time leaderboard, activity heatmaps |
-| Zero ongoing effort from users | Install MCP once, it runs forever in the background |
-| Sticky product | Streak mechanics, leaderboard ranking create daily engagement |
-| Validates self-reported workflows | Cross-reference what people say they use (Approach 2) vs. what they actually use (Approach 3) |
-
-### Weaknesses
-
-| Weakness | Detail |
-|----------|--------|
-| MCP tool calling is non-deterministic | The AI model chooses to call tools. ~70-80% capture rate, not 100% |
-| Enterprise pushback | Companies may block usage tracking. Needs private/team modes |
-| Gamification can become toxic | "Most hours" doesn't mean "best developer." Must frame carefully |
-| Privacy perception risk | Even with no content capture, some developers will be suspicious |
-| Requires API backend | Need to build and maintain api.useai.dev to receive telemetry |
+---
 
 ### Wakatime Comparison
 
-Wakatime is the closest precedent — a coding time tracker that sits in editors and tracks how long you code.
-
 | Dimension | Wakatime | useai.dev |
 |-----------|----------|-----------|
-| What it tracks | Coding time, language, project, editor | AI-paired coding time, tool, task type |
-| Distribution | Editor plugins (VS Code, JetBrains, etc.) | MCP server (works in ALL AI tools at once) |
-| Users | 500K+ developers | Target market |
-| Leaderboard | Yes, global coding time leaderboard | Yes, multi-dimensional AI usage leaderboard |
-| Monetization | Freemium ($9/month for premium features) | Freemium + B2B tool intelligence data |
-| Differentiator | Tracks all coding | Tracks specifically AI-assisted coding |
-
-**Key advantage over Wakatime:** MCP as distribution gives useai.dev a single install that works across ALL AI tools, whereas Wakatime needs separate plugins for each editor.
-
-### Verdict
-
-**The strongest layer.** Solves cold start (passive data collection), creates unique value (developer credential), generates real-time engagement (leaderboard, heartbeat), and builds the most defensible data moat (actual usage data no one else has). Must be combined with Approaches 1 and 2 for full platform vision.
+| What it tracks | Coding time, language, project, editor | AI-paired coding time, tool, task type + milestones + showcases |
+| Distribution | Editor plugins (per-editor) | MCP server (works in ALL AI tools at once) |
+| Network model | All data sent to server in real-time | Local-first, daily sync with review window |
+| Authenticity | None — trusts the client | Ed25519 signed hash chain with verification tiers |
+| Portfolio | No — time tracking only | Yes — verified builds with product demos |
+| Local-first | No — all data to server | Yes — everything local, user controls sync |
+| Privacy | Project names visible to server | Nothing leaves machine without explicit action |
 
 ---
 
 ## Head-to-Head Comparison
 
-| Dimension | Approach 1: Recommendations | Approach 2: Community Workflows | Approach 3: MCP Telemetry |
-|-----------|----------------------------|-------------------------------|--------------------------|
-| **Trust** | Low — "who decided this?" | High — real devs sharing | Highest — verified data |
-| **Content creation** | Platform writes everything | Users create content | Data flows automatically |
-| **Virality** | None | High — shareable visuals/videos | Medium — leaderboard sharing |
-| **Maintenance** | Brutal — constant validation | Low — user-maintained | None — passive collection |
-| **Data moat** | Weak — scraped data is replicable | Medium — unique workflow database | Strong — real-time usage data |
-| **Cold start** | Need content before users come | Need users before content exists | Passive — installs generate data |
-| **Revenue clarity** | Unclear | Clear — tool company insights, affiliate | Very clear — B2B data, premium profiles |
-| **Retention driver** | Must return for new recommendations | One-time creation, little return reason | Daily engagement via streaks/leaderboard |
+| Dimension | Approach 1: Recommendations | Approach 2: Community | Approach 3: Local-First MCP |
+|-----------|----------------------------|----------------------|---------------------------|
+| **Trust** | Low | High | Highest — local-first + crypto verification |
+| **Content creation** | Platform writes everything | Users create | Auto-generated from real data |
+| **Virality** | None | High | Very High — "This is how I UseAI" + demos |
+| **Maintenance** | Brutal | Low | None — passive collection |
+| **Data moat** | Weak | Medium | Strong — verified usage + build portfolios |
+| **Cold start** | Need content first | Need users first | Passive — installs generate data |
+| **Server cost** | High (scraping) | Medium | Near zero (daily sync only) |
+| **Privacy** | N/A | Self-reported | Architecture-enforced, zero network during use |
+| **Authenticity** | N/A | None | Ed25519 signed chain + verification tiers |
 | **Defensibility** | Low | Medium | High |
-| **Build complexity** | High (rec engine, knowledge graph) | Medium (builder, sharing, Remotion) | Low (MCP server is <200 lines) |
 
 ---
 
-## Final Platform Architecture: Three Layers Combined
+## Final Decision: Approach 3 Is the Product
 
-The three approaches are not mutually exclusive. Each solves a different part of the problem, and together they create a platform greater than the sum of its parts.
+Approach 3 subsumes the best parts of Approaches 1 and 2:
+
+- **From Approach 1:** Tool intelligence comes from real MCP usage data (no scraping needed)
+- **From Approach 2:** Beautiful shareable visuals and Remotion videos built into profile/share system
+- **Unique to Approach 3:** Local-first architecture, Ed25519 signed chain, session seals, verified builds, zero network during coding
+
+**What we're building:**
 
 ```
-LAYER 1: Tool Intelligence (from Approach 1)
-"We know every AI dev tool that exists"
-  ├── Scraping engine runs daily across sources
-  ├── AI classifies and extracts tool metadata
-  ├── Powers autocomplete in workflow builder
-  ├── Detects new tools and alerts the community
-  └── Enriches tool profiles with pricing, features, compatibility
-
-LAYER 2: Community Workflows (Approach 2)
-"Developers share how they use AI tools"
-  ├── Drag-and-drop workflow builder
-  ├── Beautiful visual cards + Remotion video generation
-  ├── One-click sharing to Twitter, LinkedIn, Reddit
-  ├── Aggregated insights ("73% of TS devs use Cursor")
-  └── Social sharing drives organic growth
-
-LAYER 3: Live Telemetry (Approach 3)
-"Real-time verified usage data"
-  ├── MCP server installs in any AI tool
-  ├── Tracks sessions, duration, tools, task types
-  ├── Powers live leaderboard and developer profiles
-  ├── Creates the AI-native developer credential
-  └── Makes the platform feel alive (heartbeat)
+Install MCP → Use your AI tools normally
+                    ↓
+              Everything recorded LOCALLY (zero network)
+              Hash chain signed with Ed25519
+              Sessions sealed on completion
+                    ↓
+              Daily sync (explicit, with review window)
+              User publishes selected milestones + showcases
+                    ↓
+              "This is how I UseAI" — share profile + builds
+              Verification tier: 🟢 Verified / 🟡 Unverified
+              Leaderboard ranking + streak
+                    ↓
+              Developer credential for hiring
+              B2B tool intelligence from aggregated data
 ```
 
-### How the Layers Reinforce Each Other
+---
 
-**Layer 1 feeds Layer 2:**
-The scraping engine knows all tools that exist, powering the workflow builder's autocomplete. When a new tool is detected, it immediately appears as an option in the builder.
+## Implementation Priority
 
-**Layer 2 feeds Layer 3:**
-Developers who create workflows are primed to install the MCP server — "Want to track your workflow in real-time? Install our MCP." Workflow creators become telemetry contributors.
+| Phase | Focus | Key Deliverable |
+|-------|-------|-----------------|
+| **Phase 1** | MCP server + CLI + API | MCP with chain signing (done), CLI with `sync`/`publish`, API with auth + sync endpoint |
+| **Phase 2** | Public web + profiles | useai.dev landing page, `/@username` profiles, activity heatmaps |
+| **Phase 3** | Leaderboard + sharing | Global leaderboard, "This is how I UseAI" card generation, social sharing |
+| **Phase 4** | Local web UI + showcases | `useai serve`, milestone review, post composer, image/video uploads |
+| **Phase 5** | Remotion + premium | Animated profile videos, verified badges, premium analytics, B2B dashboards |
 
-**Layer 3 validates Layer 2:**
-MCP telemetry data cross-references self-reported workflows. If someone claims to use Cursor in their workflow but their MCP data shows 90% Claude Code usage, the platform shows the real data. Verified workflows carry more weight.
-
-**Layer 3 feeds Layer 1:**
-Real-time telemetry reveals which tools are actually gaining/losing adoption — faster and more accurate than scraping social media.
-
-**Layer 2 creates virality for Layer 3:**
-Shared workflow cards include "Verified by useai.dev MCP" badges for users who have the MCP installed, incentivizing more installs.
-
-### Implementation Priority
-
-| Phase | Timeline | Focus | Key Deliverable |
-|-------|----------|-------|-----------------|
-| **Phase 1** | Weeks 1-4 | MCP server + basic API | Working MCP server pushing data to api.useai.dev |
-| **Phase 2** | Weeks 5-8 | Developer profiles + leaderboard | useai.dev/@username pages, global leaderboard |
-| **Phase 3** | Weeks 9-12 | Workflow builder + sharing | Visual builder, card generation, social sharing |
-| **Phase 4** | Weeks 13-16 | Remotion video generation | Animated workflow videos for social media |
-| **Phase 5** | Weeks 17-24 | Scraping engine + tool intelligence | Daily content aggregation, tool database, trend detection |
-| **Phase 6** | Months 7-12 | Scale + monetization | B2B dashboards for tool companies, premium features |
-
-**Rationale for this order:**
-- MCP server is already built and published — build the API to receive data
-- Profiles and leaderboard create immediate value and engagement
-- Workflow builder adds the viral sharing component
-- Scraping engine is valuable but not urgent — manual tool curation works initially
-- Remotion videos are a differentiator but not critical path
+**Already done:**
+- MCP server built and published to npm (`@devness/useai` + `useai-dev`)
+- 7 tools implemented (checkin, heartbeat, session_end, milestone, attach, stats, local_data)
+- Ed25519 keystore with AES-256-GCM encryption
+- Signed hash chain (JSONL, append-only)
+- Session seals
+- Local-first storage at `~/.useai/data/`
+- Transparency dashboard
 
 ---
 
@@ -381,19 +690,12 @@ Shared workflow cards include "Verified by useai.dev MCP" badges for users who h
 
 | Revenue Stream | Source | Timeline |
 |----------------|--------|----------|
-| **Freemium subscriptions** | Premium profile features, detailed analytics, private mode | Month 4+ |
-| **B2B tool intelligence** | Dashboard for AI tool companies showing adoption, trends, pairings | Month 8+ |
-| **Affiliate commissions** | When users click tools in workflows/profiles and sign up | Month 3+ |
+| **Freemium subscriptions** | Premium profile features, detailed analytics, extended history | Month 4+ |
+| **B2B tool intelligence** | Dashboard for AI tool companies showing adoption, trends, tool pairings | Month 8+ |
+| **Affiliate commissions** | When users click tools in profiles and sign up | Month 3+ |
 | **Verified profiles** | "Verified AI Developer" badge for premium members | Month 6+ |
-| **Job board** | Companies hiring AI-native developers recruit from useai.dev | Month 10+ |
+| **Job board** | Companies hiring AI-native developers from useai.dev profiles | Month 10+ |
 | **Data reports** | "State of AI Dev Tools Q1 2026" sold to VCs, tool companies | Month 12+ |
-
-**Primary revenue driver (long-term):** B2B tool intelligence. AI tool companies (Cursor, Anthropic, GitHub, etc.) would pay significant amounts for dashboards showing:
-- Real-time market share vs. competitors
-- Developer demographics using their tool
-- Common tool pairings (what other tools their users also use)
-- Churn signals (developers switching away)
-- Feature adoption rates
 
 ---
 
@@ -401,52 +703,58 @@ Shared workflow cards include "Verified by useai.dev MCP" badges for users who h
 
 | Risk | Severity | Likelihood | Mitigation |
 |------|----------|------------|------------|
-| Privacy backlash | High | Medium | Radical transparency — open-source MCP, clear docs on what's captured |
-| MCP tool calling unreliable | Medium | High | Use initialize lifecycle events, infer sessions from heartbeat gaps |
-| Leaderboard gaming | Medium | High | Multi-dimensional scoring, idle detection, community reporting |
-| Enterprise blocking | Medium | Medium | Private mode, team-only mode, aggregated-only mode |
-| "More AI" isn't "better" | High | Medium | Frame as "proficiency" not "superiority." Never imply more = better |
+| Privacy backlash | High | Low | Local-first architecture — MCP makes zero network calls. Radical transparency via dashboard |
+| AI generates milestone with proprietary details | High | Medium | Tool description instructs generic descriptions + user reviews before CLI publish |
+| MCP tool calling unreliable | Medium | High | Sessions inferred from heartbeat gaps, local storage as fallback |
+| Leaderboard gaming | Medium | Medium | Ed25519 signed chain, verification tiers, statistical guardrails, multi-dimensional scoring |
+| Chain tampering | Medium | Low | Ed25519 signing + encrypted keystore + verification tiers. Determined attackers can still tamper (local = their machine) but it's cryptographically hard and detectable |
+| Enterprise blocking | Medium | Medium | 100% local by default — zero network. Enterprises can use without syncing |
+| "More AI" isn't "better" | High | Medium | Frame as "proficiency" not "superiority." Build portfolio proves capability, not just hours |
 | npm name conflict | Low | Happened | Published as @devness/useai + useai-dev alias |
-| Competitor copies MCP approach | Medium | Low | First-mover advantage + network effects make data moat defensible |
-| AI tool market consolidation | Medium | Medium | Platform is tool-agnostic — benefits from any tool being popular |
+| Competitor copies MCP approach | Medium | Low | First-mover + signed chain + verification system + network effects |
+| Large chain files | Low | Medium | JSONL append-only format, chain-tip for O(1) appends, periodic compaction in future |
 
 ---
 
 ## Key Metrics to Track
 
 ### Platform Health
-- Daily Active MCP Installs (connected and sending data)
-- Total sessions recorded per day
-- Workflow cards created per week
-- Social shares per week
+- Daily Active MCP Installs (generating local data)
+- Daily syncs received
+- Milestones published per week
+- Chain verification pass rate
 
 ### Engagement
-- MCP install → 7-day retention (still sending data after 1 week)
-- Streak distribution (% of users with 7+ day streaks)
-- Workflow creation → social share conversion rate
-- Leaderboard page views per user per week
+- MCP install → 7-day retention (still generating data after 1 week)
+- Sync rate (% of users who sync at least weekly)
+- Milestone publish rate (% of milestones that get published)
+- Showcase attach rate (% of published milestones with demos)
 
 ### Growth
-- Organic signups from shared workflow cards
-- MCP install rate from workflow pages
-- Referral rate (users who invited others)
+- Organic signups from shared "This is how I UseAI" posts
+- MCP install rate from profile pages
 - Social media impressions from shared content
+- Referral rate (users who invited others)
 
-### Revenue Readiness
-- Tool company inquiries about data access
-- Developer interest in premium features
-- Profile views from hiring managers
+### Trust
+- % of synced data that is 🟢 Verified
+- Chain integrity pass rate
+- User complaints about data accuracy
 
 ---
 
 ## Conclusion
 
-useai.dev is not a tool directory, not a recommendation engine, and not just a social platform. It is a **living developer intelligence network** built on three reinforcing layers:
+useai.dev is a **verified developer portfolio for AI-assisted development** — powered by a local-first MCP server that makes zero network calls, signs every record with Ed25519, and gives the developer complete control over what gets published.
 
-1. **Tool Intelligence** — knows what exists
-2. **Community Workflows** — knows what people say they use
-3. **Live Telemetry** — knows what people actually use
+The architecture is built on three principles:
 
-The MCP server is the foundation — a zero-friction, privacy-respecting agent that sits in every AI coding tool and creates the world's first real-time map of how developers use AI. Everything else is built on top of that data.
+1. **Local-first:** Everything is stored on the developer's machine. The MCP server never touches the network. Data leaves only when the developer explicitly triggers a sync or publish.
 
-The defensibility comes from compounding network effects: more installs create better data, better data creates more useful profiles and leaderboards, more useful profiles attract more developers who install the MCP server. This flywheel, once spinning, is extremely hard for a competitor to replicate.
+2. **Cryptographic integrity:** Every record is hash-chained and Ed25519 signed. Session seals capture the truth. Tampering is detectable at sync time. Verified data earns a green badge.
+
+3. **Developer control:** Per-metric privacy toggles. Review window before auto-sync. Manual-only milestone publishing. Full transparency dashboard. Export or delete everything at any time.
+
+The product name doubles as the brand message: **"This is how I UseAI."**
+
+The MCP server is already built, published to npm, and ready. Next step: build the CLI with `sync` and `publish` commands, then the API backend.

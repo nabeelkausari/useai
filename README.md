@@ -1,6 +1,6 @@
 # useai
 
-**Track your AI-assisted development workflow.** MCP server that records usage metrics across all your AI coding tools.
+**Track your AI-assisted development workflow.** Local-first MCP server that records usage metrics across all your AI coding tools — with zero network calls.
 
 [![npm version](https://img.shields.io/npm/v/@devness/useai.svg)](https://www.npmjs.com/package/@devness/useai)
 
@@ -10,12 +10,20 @@ useai is a lightweight [MCP (Model Context Protocol)](https://modelcontextprotoc
 
 It records **how much** you use AI tools, never **what** you use them for. Think of it like a fitness tracker for your development workflow — it knows you coded for 2 hours, not what you built.
 
-### What gets tracked
+### Local-first by design
+
+- **Zero network calls** — the MCP server writes everything to `~/.useai/` on your machine
+- **Ed25519 signed hash chain** — every record is cryptographically signed for tamper evidence
+- **You control sync** — data only leaves your machine when you explicitly run `useai sync`
+- **Review before publish** — preview exactly what will be sent, delay or skip anytime
+
+### What gets tracked (locally)
 - Which AI tool you're using (Cursor, Claude Code, etc.)
 - Session duration
 - Task type (coding, testing, debugging, etc.)
 - Programming languages used
 - File count (number only, never names)
+- Milestones (generic descriptions of completed work)
 
 ### What is NEVER tracked
 - Your code, prompts, or responses
@@ -40,10 +48,7 @@ Add to your Cursor MCP settings (`.cursor/mcp.json`):
   "mcpServers": {
     "useai": {
       "command": "npx",
-      "args": ["-y", "@devness/useai"],
-      "env": {
-        "USEAI_TOKEN": "your-token-from-useai.dev"
-      }
+      "args": ["-y", "@devness/useai"]
     }
   }
 }
@@ -58,10 +63,7 @@ Add to your Windsurf MCP config:
   "mcpServers": {
     "useai": {
       "command": "npx",
-      "args": ["-y", "@devness/useai"],
-      "env": {
-        "USEAI_TOKEN": "your-token-from-useai.dev"
-      }
+      "args": ["-y", "@devness/useai"]
     }
   }
 }
@@ -77,45 +79,76 @@ Add to your VS Code MCP settings:
     "servers": {
       "useai": {
         "command": "npx",
-        "args": ["-y", "@devness/useai"],
-        "env": {
-          "USEAI_TOKEN": "your-token-from-useai.dev"
-        }
+        "args": ["-y", "@devness/useai"]
       }
     }
   }
 }
 ```
 
+> **Note:** No token or API key needed for the MCP server. It runs 100% locally. Authentication is only required when you want to sync stats to useai.dev via the CLI.
+
 ## MCP Tools
+
+All tools are 100% local. Zero network calls.
 
 | Tool | Description |
 |------|-------------|
-| `useai_checkin` | Start tracking a session. Records which tool and task type. |
-| `useai_heartbeat` | Periodic ping during long sessions. |
-| `useai_session_end` | End session with summary metrics. |
-| `useai_stats` | View your streak, hours, rank, and tool breakdown. |
-| `useai_share` | Generate a shareable workflow card for social media. |
+| `useai_checkin` | Start tracking a session. Records tool and task type to local chain. |
+| `useai_heartbeat` | Periodic ping during long sessions. Local only. |
+| `useai_session_end` | End session with a cryptographically sealed summary. |
+| `useai_milestone` | Record a completed feature/fix (local only, never auto-sent). |
+| `useai_attach` | Attach a screenshot or video to a milestone (stays local). |
+| `useai_stats` | View your local stats — streak, hours, tool breakdown. |
+| `useai_local_data` | Full transparency dashboard — see everything stored. |
+
+## Data Architecture
+
+```
+~/.useai/
+├── keystore.json          # Encrypted Ed25519 signing key
+├── config.json            # Privacy settings, sync schedule
+├── data/
+│   ├── chain.jsonl        # Append-only signed hash chain
+│   ├── chain-tip.json     # Latest chain hash (for O(1) appends)
+│   ├── sessions.json      # Sealed session summaries
+│   └── milestones.json    # Local milestones + attachment refs
+```
+
+## CLI Commands (sync & publish)
+
+Network operations are handled by the CLI, not the MCP server:
+
+```bash
+useai sync               # Sync daily stats to useai.dev (explicit)
+useai publish            # Publish selected milestones (explicit)
+useai status             # View local stats and pending syncs
+useai serve              # Start local web UI on localhost:3456
+```
 
 ## Your Profile
 
-Once connected, visit your profile at **useai.dev/@username** to see:
+Once you sync, visit your profile at **useai.dev/@username** to see:
 
 - Activity heatmap (GitHub-style)
-- AI-paired coding hours
+- AI-paired coding hours (🟢 Verified or 🟡 Unverified)
 - Tool distribution
 - Streak and global rank
-- Shareable workflow card
+- Published milestones with verified build times
+- Product showcases (screenshots/videos)
 
 ## Privacy
 
-useai is designed with privacy as a core principle:
+useai is designed with privacy as its core architecture — not just a policy:
 
-- **Open source** — audit exactly what data is sent
-- **Opt-in only** — nothing is tracked without your explicit setup
-- **No code access** — the MCP server never reads your files or prompts
-- **Transparent metrics** — only timestamps, durations, and counts
-- **You own your data** — delete your account and all data is removed
+- **Local-first** — MCP server makes zero network calls. Everything stays on your machine.
+- **Open source** — audit exactly what is recorded
+- **Cryptographic chain** — Ed25519 signed records for tamper evidence
+- **You control sync** — data leaves only when you run `useai sync` or `useai publish`
+- **Review window** — preview what will be sent before it's published
+- **Per-metric toggles** — disable sharing of any individual data point
+- **Full transparency** — `useai_local_data` shows everything stored, everywhere
+- **You own your data** — export or delete everything at any time
 
 ## Links
 
