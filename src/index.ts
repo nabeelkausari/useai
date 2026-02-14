@@ -149,7 +149,11 @@ function readJson<T>(path: string, fallback: T): T {
 
 function writeJson(path: string, data: unknown): void {
   ensureDir();
-  writeFileSync(path, JSON.stringify(data, null, 2), "utf-8");
+  // Atomic write: temp file + rename prevents corruption when
+  // parallel MCP processes write the same shared file (milestones, sessions).
+  const tmp = `${path}.${process.pid}.tmp`;
+  writeFileSync(tmp, JSON.stringify(data, null, 2), "utf-8");
+  renameSync(tmp, path);
 }
 
 function getConfig(): LocalConfig {
@@ -330,10 +334,10 @@ const server = new McpServer({
   version: VERSION,
 });
 
-// ─── Tool 1: Check-in ──────────────────────────────────────────────────────────
+// ─── Tool 1: Session Start ──────────────────────────────────────────────────────
 
 server.tool(
-  "useai_checkin",
+  "useai_session_start",
   "Start tracking an AI coding session. " +
     "Call this at the beginning of a conversation. " +
     "Records which AI tool and task type — stored LOCALLY at ~/.useai/. " +

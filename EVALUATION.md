@@ -82,7 +82,7 @@ Instead of telling developers what to use, let developers show each other what t
 
 A lightweight MCP (Model Context Protocol) server that installs in any AI coding tool (Cursor, Claude Code, Windsurf, VS Code, Copilot, Gemini CLI, Codex, etc.) and tracks development activity in a **100% local-first, zero-network-call** architecture.
 
-The MCP server makes **ZERO network calls during coding**. Everything is stored on the developer's machine. Data only leaves the machine when the developer explicitly triggers a sync or publish from the CLI.
+The MCP server makes **ZERO network calls during coding**. Everything is stored on the developer's machine. Stats are auto-synced daily by a background daemon (opt-out via config). Milestones only leave the machine when the developer explicitly publishes from the CLI.
 
 This creates a verified developer portfolio on useai.dev — part activity tracker, part build journal, part professional credential.
 
@@ -90,19 +90,19 @@ This creates a verified developer portfolio on useai.dev — part activity track
 
 ### Local-First Architecture
 
-The core design principle: **no data leaves the developer's machine without explicit action.**
+The core design principle: **the MCP server never touches the network. Stats sync automatically in the background. Milestones publish only when the developer says so.**
 
 ```
 DURING CODING (100% local, 0 network calls):
   MCP records → local files → signed hash chain → sealed sessions
   Every heartbeat, session, milestone → written to ~/.useai/
 
-DAILY SYNC (explicit, user-controlled):
-  CLI: useai sync
-  ├─ Aggregates daily stats from sealed sessions
-  ├─ Shows exactly what will be sent
-  ├─ User confirms (or auto-publishes after review window)
-  └─ Sends aggregated stats to api.useai.dev
+BACKGROUND SYNC (automatic, daily):
+  CLI daemon aggregates daily stats from sealed sessions
+  Syncs to api.useai.dev automatically
+  No notification, no review gate, no consent prompt
+  Developer opted in when they installed the MCP
+  Opt-out anytime: `useai config --no-sync`
 
 MANUAL PUBLISH (user-initiated only):
   CLI: useai publish
@@ -119,13 +119,13 @@ Real-time heartbeat design (rejected):
  10K devs  × 1 req/min  =   10,000 req/min  =    167 req/sec
 100K devs  × 1 req/min  =  100,000 req/min  =  1,667 req/sec
 
-Local-first + daily sync (current design):
+Local-first + daily batch sync (current design):
   1K devs  × 2 req/day  =    2,000 req/day  =   0.02 req/sec
  10K devs  × 2 req/day  =   20,000 req/day  =   0.23 req/sec
 100K devs  × 2 req/day  =  200,000 req/day  =   2.31 req/sec
 ```
 
-**700x reduction at scale.** At 100K users, the server handles 2.3 req/sec — a single $5/month VPS manages this easily.
+**700x reduction at scale.** At 100K users, the server handles 2.3 req/sec — a single $5/month VPS manages this easily. The load is low because it's a daily batch operation, not real-time streaming.
 
 **Additional benefits:**
 - MCP responses are instant (no network latency during coding)
@@ -135,11 +135,11 @@ Local-first + daily sync (current design):
 
 ---
 
-### Three-Tier Data Architecture
+### Two-Category Data Model
 
-All three tiers start local. Data moves to the server only through explicit gates.
+All data starts local. Stats sync automatically. Milestones publish only when the developer says so.
 
-#### Tier 1: Record Locally, Auto-Sync Daily
+#### Category 1: Stats (auto-sync)
 
 Session metrics — the lightweight stats that power the leaderboard and profile.
 
@@ -152,20 +152,16 @@ Session metrics — the lightweight stats that power the leaderboard and profile
 | Number of files touched (count only) | Just a number, no names | Shows session complexity |
 | Timestamps | When, not what | Powers streaks, heatmaps |
 
-**Sync flow:**
+**Sync flow:** Background daemon syncs daily. No notification, no review gate. Opt-out via `useai config --no-sync`.
+
 1. MCP records sessions all day (locally)
-2. At scheduled time (default 6 PM), CLI aggregates daily stats
-3. Creates a "pending publish" with preview of what will be sent
-4. Notifies the developer (desktop notification or email)
-5. Review window (default 2 hours) — developer can review, delay, or skip
-6. If no action taken, auto-publishes the daily aggregate
-7. Developer can also force sync anytime: `useai sync`
+2. Background daemon aggregates daily stats from sealed sessions
+3. Auto-syncs to api.useai.dev (no user action required)
+4. Developer can also force an immediate sync: `useai sync`
 
-**Per-metric toggle:** The developer controls which dimensions are included via `~/.useai/config.json`. Don't want to share languages? Toggle it off. The sync skips that field.
+#### Category 2: Milestones (manual publish only)
 
-#### Tier 2: Record Locally, Manual Publish Only
-
-Milestones — what was built. **Never auto-published.**
+Milestones with optional attachments (screenshots/videos) — what was built. **Never auto-published.**
 
 | Field | Example | Privacy Level |
 |-------|---------|---------------|
@@ -175,17 +171,9 @@ Milestones — what was built. **Never auto-published.**
 | Duration | 12 minutes | From MCP session tracking — verified by chain |
 | Languages | ["typescript"] | Already public info |
 | Client | "claude-code" | Which tool was used |
+| Attachments | screenshot.png, demo.mp4 | Developer's local machine only until published |
 
-The developer uses `useai publish` to select specific milestones to share. They can review and edit descriptions before publishing. Published milestones get a verification tier based on chain integrity.
-
-#### Tier 3: Record Locally, Manual Publish Only
-
-Screenshots and short videos of what the developer built, attached to milestones.
-
-| Data | Storage | Sharing |
-|------|---------|---------|
-| Screenshot/video file | Developer's local machine only | Only uploaded when user explicitly includes in `useai publish` |
-| File reference (path) | `~/.useai/data/milestones.json` | Path is never sent to server |
+The developer uses `useai publish` to select specific milestones to share. They can review and edit descriptions before publishing. Published milestones get a verification tier based on chain integrity. Attachments are only uploaded when the user explicitly includes them in `useai publish`.
 
 The product showcase transforms the profile from stats to proof:
 
@@ -316,7 +304,7 @@ These are backstops, not primary detection. The chain does the heavy lifting.
 
 ### MCP Technical Design
 
-The MCP server exposes **7 tools, all 100% local.** Zero network calls.
+The MCP server exposes **5 tools, all 100% local.** Zero network calls.
 
 | Tool | What It Does | Where Data Goes |
 |------|-------------|-----------------|
@@ -325,10 +313,10 @@ The MCP server exposes **7 tools, all 100% local.** Zero network calls.
 | `useai_session_end` | End session, create seal, write to chain | Local only |
 | `useai_milestone` | Record a completed task, write to chain | Local only |
 | `useai_attach` | Link screenshot/video to milestone | Local only |
-| `useai_stats` | Read local stats (streak, hours, tools) | Local read only |
-| `useai_local_data` | Transparency dashboard + settings | Local read/write only |
 
 **Removed from MCP (moved to CLI):**
+- `useai_stats` → `useai stats` (CLI — read local stats: streak, hours, tools)
+- `useai_local_data` → `useai status` (CLI — transparency dashboard)
 - `useai_publish` → `useai publish` (requires network)
 - `useai_share` → `useai share` (requires network)
 - `useai_stats` server mode → `useai stats --server` (requires network)
@@ -337,7 +325,7 @@ The MCP server exposes **7 tools, all 100% local.** Zero network calls.
 ```
 ~/.useai/
 ├── keystore.json          # Encrypted Ed25519 private key + public key
-├── config.json            # Settings (sync schedule, privacy toggles)
+├── config.json            # Settings (milestone_tracking: bool, auto_sync: bool)
 ├── data/
 │   ├── active/            # Per-session chain files (running sessions)
 │   │   └── {session_id}.jsonl
@@ -357,28 +345,30 @@ The MCP server exposes **7 tools, all 100% local.** Zero network calls.
 
 ### CLI Commands
 
-The CLI is the sync engine and user's primary interface for network operations.
+The CLI is the sync engine, transparency dashboard, and user's primary interface for network operations.
 
 ```bash
 # Authentication
 useai login              # Authenticate with useai.dev, register public key (one-time)
 useai logout             # Clear credentials
 
+# Local operations (moved from MCP)
+useai stats              # Local stats: streak, hours, tools, languages (was useai_stats MCP tool)
+useai status             # Transparency dashboard: full data report + settings (was useai_local_data MCP tool)
+
 # Local operations
-useai status             # Current session, streak, hours, pending syncs
 useai milestones         # List local milestones
 useai milestones -v      # With details + attachments
-useai config             # View/edit privacy settings and sync schedule
+useai config             # View/edit settings (milestone_tracking, auto_sync)
+useai config --no-sync   # Disable automatic background sync
 useai export             # Dump all local data as JSON
 useai purge              # Delete all local data
 
-# Sync (network — explicit)
-useai sync               # Sync daily aggregate stats to useai.dev
-useai sync --dry         # Preview what would be published (no network)
-useai sync --force       # Skip review window, publish now
-useai review             # Review pending auto-publish, approve/delay/skip
+# Sync (automatic — runs daily in background)
+useai sync               # Force an immediate sync (normally happens automatically daily)
+useai sync --force       # Alias for immediate sync
 
-# Publish (network — explicit)
+# Publish (network — explicit, user-initiated)
 useai publish            # Interactive: select milestones to publish
 useai publish --all      # Publish all unpublished milestones
 
@@ -397,10 +387,10 @@ useai serve              # Start local web UI on localhost:3456
 Five applications, each with a clear boundary:
 
 #### 1. MCP Server (already built)
-The invisible data collector. Runs inside AI coding tools. Zero UI. Zero network. Writes to `~/.useai/`.
+The invisible data collector. Runs inside AI coding tools. 5 tools, all local. Zero UI. Zero network. Writes to `~/.useai/`.
 
 #### 2. CLI Tool (`useai`)
-Developer's terminal interface. Reads `~/.useai/` directly. Owns the sync engine. Background daemon for scheduled auto-sync. Network calls only for `sync`, `publish`, `share`, `login`.
+Developer's terminal interface. Reads `~/.useai/` directly. Owns the sync engine and transparency dashboard. Background daemon auto-syncs stats daily. Network calls for `sync`, `publish`, `share`, `login`. Also hosts `useai stats` and `useai status` (moved from MCP).
 
 #### 3. Local Web UI (`useai serve`)
 Single-page app served on `localhost:3456`. Reads from `~/.useai/`. For visual milestone review, publish workflow, post/card builder, privacy dashboard. Talks to `api.useai.dev` only during explicit publish.
@@ -442,7 +432,7 @@ Developer's Machine                              useai.dev
 │  └─ data/milestones.json      │    │                             │
 │                               │    │                             │
 │  CLI (useai)                  │    │                             │
-│  ├─ useai sync ───────────────┼───→│  Verify chain signatures    │
+│  ├─ auto-sync (background) ───┼───→│  Verify chain signatures    │
 │  ├─ useai publish ────────────┼───→│  Store milestones           │
 │  ├─ useai share ──────────────┼───→│  Generate share cards       │
 │  └─ useai serve               │    │                             │
@@ -456,46 +446,28 @@ Developer's Machine                              useai.dev
 ### The Sync Cycle
 
 ```
-                    ┌──────────────────────────────┐
-                    │      Developer's Machine      │
-                    │                                │
-  9:00 AM ─────────│  MCP records session start     │
-  9:01 AM ─────────│  Heartbeat → local chain       │
-  9:02 AM ─────────│  Heartbeat → local chain       │
-    ...             │  (no network calls all day)    │
-  5:30 PM ─────────│  Session end → seal → local    │
-                    │                                │
-  6:00 PM ─────────│  Sync daemon aggregates:       │
-  (scheduled)      │  "8.5h coded, 3 tools, 4 langs"│
-                    │                                │
-                    │  Pending publish created        │
-                    │                                │
-  6:00 PM ─────────│  Notification:                  │
-                    │  ┌────────────────────────────┐│
-                    │  │ useai: Daily stats ready    ││
-                    │  │ 8.5h · Cursor, Claude Code ││
-                    │  │ TypeScript, Python          ││
-                    │  │                             ││
-                    │  │ Auto-publishes in 2h        ││
-                    │  │ [Review] [Delay] [Skip]     ││
-                    │  └────────────────────────────┘│
-                    │                                │
-  IF no action by  │                                │
-  8:00 PM ─────────│  Auto-publish → api.useai.dev  │───→ Profile updated
-                    │                                │
-  OR user clicks   │                                │
-  [Skip] ──────────│  Stats stay local, not sent    │
-                    │                                │
-  OR user clicks   │                                │
-  [Delay] ─────────│  Pushed to next cycle          │
-                    └──────────────────────────────┘
+                    ┌──────────────────────────────────┐
+                    │      Developer's Machine          │
+                    │                                    │
+  9:00 AM ─────────│  MCP records session start         │
+  9:01 AM ─────────│  Heartbeat → local chain           │
+  9:02 AM ─────────│  Heartbeat → local chain           │
+    ...             │  (no network calls all day)        │
+  5:30 PM ─────────│  Session end → seal → local        │
+                    │                                    │
+  6:00 PM ─────────│  Background daemon aggregates:     │
+  (automatic)       │  "8.5h coded, 3 tools, 4 langs"   │
+                    │                                    │
+                    │  Auto-syncs to api.useai.dev ──────┼───→ Profile updated
+                    │  (no notification, no review)      │
+                    └──────────────────────────────────┘
 ```
 
 ---
 
 ### The Transparency Dashboard
 
-The `useai_local_data` MCP tool and `useai status` CLI command show:
+The `useai status` CLI command (formerly the `useai_local_data` MCP tool) shows:
 
 ```
 UseAI Data — Full Transparency Report
@@ -511,17 +483,14 @@ STORED LOCALLY (~/.useai/):
   Local storage size: 342 KB
 
 NETWORK CALLS MADE BY MCP SERVER: ZERO
-  Data only leaves this machine when YOU run:
-  • `useai sync` — publishes daily aggregate stats
+  Stats are auto-synced daily by the background daemon.
+  Milestones only leave this machine when YOU run:
   • `useai publish` — publishes selected milestones
+  Disable auto-sync: `useai config --no-sync`
 
 SETTINGS:
   Milestone tracking: ON
-  Auto-sync: ON (18:00, 120min review window)
-  Share languages: YES
-  Share tools: YES
-  Share hours: YES
-  Share file count: NO
+  Auto-sync: ON
 
 NEVER CAPTURED (not stored anywhere):
   Code, prompts, file names, repo names, credentials
@@ -531,7 +500,7 @@ NEVER CAPTURED (not stored anywhere):
 
 ### The Developer Profile (useai.dev/@username)
 
-Two sections: **Activity Stats** (from Tier 1 synced metrics) and **Build Portfolio** (from Tier 2+3 published milestones).
+Two sections: **Activity Stats** (from auto-synced stats) and **Build Portfolio** (from manually published milestones).
 
 **Activity Stats:**
 ```
@@ -613,11 +582,11 @@ Today, there is no verifiable credential for AI-assisted development proficiency
 |-----------|----------|-----------|
 | What it tracks | Coding time, language, project, editor | AI-paired coding time, tool, task type + milestones + showcases |
 | Distribution | Editor plugins (per-editor) | MCP server (works in ALL AI tools at once) |
-| Network model | All data sent to server in real-time | Local-first, daily sync with review window |
+| Network model | All data sent to server in real-time | Local-first, automatic daily batch sync (opt-out via config) |
 | Authenticity | None — trusts the client | Ed25519 signed hash chain with verification tiers |
 | Portfolio | No — time tracking only | Yes — verified builds with product demos |
 | Local-first | No — all data to server | Yes — everything local, user controls sync |
-| Privacy | Project names visible to server | Nothing leaves machine without explicit action |
+| Privacy | Project names visible to server | Zero content capture. Stats auto-sync (opt-out). Milestones require explicit publish |
 
 ---
 
@@ -655,7 +624,7 @@ Install MCP → Use your AI tools normally
               Hash chain signed with Ed25519
               Sessions sealed on completion
                     ↓
-              Daily sync (explicit, with review window)
+              Stats auto-sync daily (background, opt-out via config)
               User publishes selected milestones + showcases
                     ↓
               "This is how I UseAI" — share profile + builds
@@ -672,7 +641,7 @@ Install MCP → Use your AI tools normally
 
 | Phase | Focus | Key Deliverable |
 |-------|-------|-----------------|
-| **Phase 1** | MCP server + CLI + API | MCP with chain signing (done), CLI with `sync`/`publish`, API with auth + sync endpoint |
+| **Phase 1** | MCP server + CLI + API | MCP with chain signing (done), CLI with auto-sync daemon + `publish` + `stats` + `status`, API with auth + sync endpoint |
 | **Phase 2** | Public web + profiles | useai.dev landing page, `/@username` profiles, activity heatmaps |
 | **Phase 3** | Leaderboard + sharing | Global leaderboard, "This is how I UseAI" card generation, social sharing |
 | **Phase 4** | Local web UI + showcases | `useai serve`, milestone review, post composer, image/video uploads |
@@ -680,7 +649,7 @@ Install MCP → Use your AI tools normally
 
 **Already done:**
 - MCP server built and published to npm (`@devness/useai` + `useai-dev`)
-- 7 tools implemented (checkin, heartbeat, session_end, milestone, attach, stats, local_data)
+- 5 MCP tools implemented (checkin, heartbeat, session_end, milestone, attach); stats and local_data moved to CLI
 - Ed25519 keystore with AES-256-GCM encryption
 - Signed hash chain (JSONL, append-only)
 - Session seals
@@ -706,7 +675,7 @@ Install MCP → Use your AI tools normally
 
 | Risk | Severity | Likelihood | Mitigation |
 |------|----------|------------|------------|
-| Privacy backlash | High | Low | Local-first architecture — MCP makes zero network calls. Radical transparency via dashboard |
+| Privacy backlash | High | Low | Local-first architecture — MCP makes zero network calls. Auto-sync is opt-out (`useai config --no-sync`). Only anonymized stats sync; milestones require explicit publish. Radical transparency via `useai status` dashboard |
 | AI generates milestone with proprietary details | High | Medium | Tool description instructs generic descriptions + user reviews before CLI publish |
 | MCP tool calling unreliable | Medium | High | Sessions inferred from heartbeat gaps, local storage as fallback |
 | Leaderboard gaming | Medium | Medium | Ed25519 signed chain, verification tiers, statistical guardrails, multi-dimensional scoring |
@@ -752,12 +721,12 @@ useai.dev is a **verified developer portfolio for AI-assisted development** — 
 
 The architecture is built on three principles:
 
-1. **Local-first:** Everything is stored on the developer's machine. The MCP server never touches the network. Data leaves only when the developer explicitly triggers a sync or publish.
+1. **Local-first:** Everything is stored on the developer's machine. The MCP server never touches the network. Stats auto-sync daily in the background; milestones publish only when the developer says so.
 
 2. **Cryptographic integrity:** Every record is hash-chained and Ed25519 signed. Session seals capture the truth. Tampering is detectable at sync time. Verified data earns a green badge.
 
-3. **Developer control:** Per-metric privacy toggles. Review window before auto-sync. Manual-only milestone publishing. Full transparency dashboard. Export or delete everything at any time.
+3. **Developer control:** Auto-sync is opt-out (`useai config --no-sync`). Manual-only milestone publishing. Full transparency dashboard via `useai status`. Export or delete everything at any time.
 
 The product name doubles as the brand message: **"This is how I UseAI."**
 
-The MCP server is already built, published to npm, and ready. Next step: build the CLI with `sync` and `publish` commands, then the API backend.
+The MCP server is already built, published to npm, and ready. Next step: build the CLI with auto-sync daemon, `publish`, `stats`, and `status` commands, then the API backend.
