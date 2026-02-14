@@ -9,7 +9,6 @@ import {
   writeFileSync,
   appendFileSync,
   renameSync,
-  readdirSync,
   existsSync,
   statSync,
 } from "node:fs";
@@ -102,12 +101,6 @@ interface MilestoneAttachment {
 interface LocalConfig {
   milestone_tracking: boolean;
   auto_sync: boolean;
-  sync_schedule: string;
-  review_window_minutes: number;
-  share_languages: boolean;
-  share_tools: boolean;
-  share_hours: boolean;
-  share_file_count: boolean;
 }
 
 interface Keystore {
@@ -163,12 +156,6 @@ function getConfig(): LocalConfig {
   return readJson<LocalConfig>(CONFIG_FILE, {
     milestone_tracking: true,
     auto_sync: true,
-    sync_schedule: "18:00",
-    review_window_minutes: 120,
-    share_languages: true,
-    share_tools: true,
-    share_hours: true,
-    share_file_count: false,
   });
 }
 
@@ -183,18 +170,6 @@ function getMilestones(): Milestone[] {
 /** Path to this session's chain file in the active directory */
 function sessionChainPath(): string {
   return join(ACTIVE_DIR, `${sessionId}.jsonl`);
-}
-
-/** List JSONL files in a directory */
-function listChainFiles(dir: string): string[] {
-  try {
-    if (!existsSync(dir)) return [];
-    return readdirSync(dir)
-      .filter((f) => f.endsWith(".jsonl"))
-      .map((f) => join(dir, f));
-  } catch {
-    return [];
-  }
 }
 
 // ─── Crypto: Ed25519 Keystore ───────────────────────────────────────────────────
@@ -348,97 +323,6 @@ function formatFileSize(bytes: number): string {
   return `${mb.toFixed(1)} MB`;
 }
 
-/** Total size of all files in a directory */
-function dirSize(dir: string): number {
-  try {
-    if (!existsSync(dir)) return 0;
-    return readdirSync(dir).reduce((acc, f) => {
-      try {
-        return acc + statSync(join(dir, f)).size;
-      } catch {
-        return acc;
-      }
-    }, 0);
-  } catch {
-    return 0;
-  }
-}
-
-// ─── Local Stats ────────────────────────────────────────────────────────────────
-
-function computeLocalStats() {
-  const sessions = getSessions();
-  const milestones = getMilestones();
-
-  const totalSeconds = sessions.reduce((acc, s) => acc + s.duration_seconds, 0);
-  const totalChainRecords = sessions.reduce((acc, s) => acc + s.record_count, 0);
-
-  // Tool breakdown
-  const toolMap = new Map<string, number>();
-  for (const s of sessions) {
-    toolMap.set(s.client, (toolMap.get(s.client) ?? 0) + s.duration_seconds);
-  }
-  const tools = [...toolMap.entries()]
-    .sort((a, b) => b[1] - a[1])
-    .map(([name, secs]) => ({
-      name,
-      hours: Math.round((secs / 3600) * 10) / 10,
-      percentage: totalSeconds > 0 ? Math.round((secs / totalSeconds) * 100) : 0,
-    }));
-
-  // Streak
-  const sessionDates = new Set(sessions.map((s) => s.started_at.slice(0, 10)));
-  let streak = 0;
-  const today = new Date();
-  for (let i = 0; i < 365; i++) {
-    const d = new Date(today);
-    d.setDate(d.getDate() - i);
-    const key = d.toISOString().slice(0, 10);
-    if (sessionDates.has(key)) {
-      streak++;
-    } else if (i > 0) {
-      break;
-    }
-  }
-
-  // Languages
-  const langMap = new Map<string, number>();
-  for (const s of sessions) {
-    for (const lang of s.languages) {
-      langMap.set(lang, (langMap.get(lang) ?? 0) + 1);
-    }
-  }
-  const languages = [...langMap.entries()]
-    .sort((a, b) => b[1] - a[1])
-    .map(([name, count]) => ({ name, sessions: count }));
-
-  // Task types
-  const taskMap = new Map<string, number>();
-  for (const s of sessions) {
-    taskMap.set(s.task_type, (taskMap.get(s.task_type) ?? 0) + 1);
-  }
-  const taskTypes = [...taskMap.entries()]
-    .sort((a, b) => b[1] - a[1])
-    .map(([name, count]) => ({ name, sessions: count }));
-
-  return {
-    total_sessions: sessions.length,
-    total_hours: Math.round((totalSeconds / 3600) * 10) / 10,
-    streak_days: streak,
-    chain_records: totalChainRecords,
-    active_sessions: listChainFiles(ACTIVE_DIR).length,
-    sealed_sessions: listChainFiles(SEALED_DIR).length,
-    chain_signed: signingAvailable,
-    tools,
-    languages,
-    task_types: taskTypes,
-    milestones_total: milestones.length,
-    milestones_published: milestones.filter((m) => m.published).length,
-    milestones_unpublished: milestones.filter((m) => !m.published).length,
-    milestones_with_attachments: milestones.filter((m) => m.attachment !== null).length,
-  };
-}
-
 // ─── MCP Server ─────────────────────────────────────────────────────────────────
 
 const server = new McpServer({
@@ -527,7 +411,7 @@ server.tool(
   "End the current AI coding session with a summary. " +
     "Call this when the conversation is wrapping up. " +
     "Creates a cryptographically sealed session record stored locally. " +
-    "This data syncs to useai.dev only when you run `useai sync` from the CLI.",
+    "Stats auto-sync to useai.dev daily. To publish milestones: run `useai publish` from the CLI.",
   {
     task_type: z
       .enum(["coding", "debugging", "testing", "planning", "reviewing", "documenting", "learning", "other"])
@@ -761,250 +645,6 @@ server.tool(
         },
       ],
     };
-  }
-);
-
-// ─── Tool 6: Stats ──────────────────────────────────────────────────────────────
-
-server.tool(
-  "useai_stats",
-  "Show the developer's local useai stats — streak, total AI-paired hours, tool breakdown. " +
-    "All data is read from the local machine (~/.useai/). No network calls are made. " +
-    "For server-side stats (leaderboard rank, global position), use the CLI or useai.dev.",
-  {},
-  async () => {
-    const stats = computeLocalStats();
-
-    const lines: string[] = [
-      "Your UseAI Stats (local)",
-      "────────────────────────",
-      `Streak: ${stats.streak_days} day${stats.streak_days !== 1 ? "s" : ""}`,
-      `Total AI-paired hours: ${stats.total_hours}h`,
-      `Total sessions: ${stats.total_sessions} (${stats.active_sessions} active, ${stats.sealed_sessions} sealed)`,
-      `Chain records: ${stats.chain_records} (${stats.chain_signed ? "Ed25519 signed" : "unsigned"})`,
-    ];
-
-    if (stats.tools.length > 0) {
-      lines.push("", "Tool Breakdown:");
-      for (const tool of stats.tools) {
-        const bar = "\u2588".repeat(Math.max(1, Math.round(tool.percentage / 5)));
-        lines.push(`  ${tool.name.padEnd(14)} ${bar} ${tool.percentage}% (${tool.hours}h)`);
-      }
-    }
-
-    if (stats.languages.length > 0) {
-      lines.push("", "Languages:");
-      for (const lang of stats.languages.slice(0, 8)) {
-        lines.push(`  ${lang.name} (${lang.sessions} session${lang.sessions !== 1 ? "s" : ""})`);
-      }
-    }
-
-    if (stats.task_types.length > 0) {
-      lines.push("", "Task Types:");
-      for (const tt of stats.task_types) {
-        lines.push(`  ${tt.name} (${tt.sessions} session${tt.sessions !== 1 ? "s" : ""})`);
-      }
-    }
-
-    if (stats.milestones_total > 0) {
-      lines.push(
-        "",
-        "Milestones:",
-        `  Total: ${stats.milestones_total}`,
-        `  Published: ${stats.milestones_published}`,
-        `  Unpublished: ${stats.milestones_unpublished}`,
-        `  With attachments: ${stats.milestones_with_attachments}`
-      );
-    }
-
-    lines.push(
-      "",
-      "To sync stats to useai.dev: run `useai sync`",
-      "To publish milestones: run `useai publish`"
-    );
-
-    return { content: [{ type: "text" as const, text: lines.join("\n") }] };
-  }
-);
-
-// ─── Tool 7: Local Data (Transparency Dashboard) ────────────────────────────────
-
-server.tool(
-  "useai_local_data",
-  "Show exactly what useai has stored on this machine — full transparency. " +
-    "Displays all local sessions, milestones, chain integrity status, and settings. " +
-    "Also allows toggling milestone tracking or auto-sync on/off, exporting data, or deleting everything.",
-  {
-    action: z
-      .enum(["show", "toggle_milestones", "toggle_sync", "export", "delete_all"])
-      .optional()
-      .describe("Action to perform. 'show' displays all data (default)."),
-  },
-  async ({ action }) => {
-    const act = action ?? "show";
-
-    if (act === "toggle_milestones") {
-      const config = getConfig();
-      config.milestone_tracking = !config.milestone_tracking;
-      writeJson(CONFIG_FILE, config);
-      return {
-        content: [
-          { type: "text" as const, text: `Milestone tracking: ${config.milestone_tracking ? "ON" : "OFF"}` },
-        ],
-      };
-    }
-
-    if (act === "toggle_sync") {
-      const config = getConfig();
-      config.auto_sync = !config.auto_sync;
-      writeJson(CONFIG_FILE, config);
-      return {
-        content: [
-          {
-            type: "text" as const,
-            text: config.auto_sync
-              ? `Auto-sync: ON — daily stats will sync at ${config.sync_schedule} (with ${config.review_window_minutes}min review window)`
-              : "Auto-sync: OFF — stats stay local until you run `useai sync` manually",
-          },
-        ],
-      };
-    }
-
-    if (act === "delete_all") {
-      writeJson(SESSIONS_FILE, []);
-      writeJson(MILESTONES_FILE, []);
-      // Clear chain files in both directories
-      for (const dir of [ACTIVE_DIR, SEALED_DIR]) {
-        for (const file of listChainFiles(dir)) {
-          try {
-            writeFileSync(file, "", "utf-8");
-          } catch {
-            // ignore
-          }
-        }
-      }
-      return {
-        content: [
-          {
-            type: "text" as const,
-            text:
-              "All local useai data deleted (sessions, milestones, chain files).\n" +
-              "Keystore and config preserved.\n" +
-              "Server data (if any) can be deleted at useai.dev/settings.",
-          },
-        ],
-      };
-    }
-
-    if (act === "export") {
-      const exportData = {
-        sessions: getSessions(),
-        milestones: getMilestones(),
-        active_chain_files: listChainFiles(ACTIVE_DIR),
-        sealed_chain_files: listChainFiles(SEALED_DIR),
-        config: getConfig(),
-        signing_available: signingAvailable,
-        exported_at: new Date().toISOString(),
-      };
-      const exportPath = join(USEAI_DIR, "export.json");
-      writeJson(exportPath, exportData);
-      return {
-        content: [
-          {
-            type: "text" as const,
-            text: `Data exported to: ${exportPath}\nChain files at: ${ACTIVE_DIR}/ and ${SEALED_DIR}/`,
-          },
-        ],
-      };
-    }
-
-    // Default: show everything
-    const config = getConfig();
-    const sessions = getSessions();
-    const milestones = getMilestones();
-    const published = milestones.filter((m) => m.published);
-    const unpublished = milestones.filter((m) => !m.published);
-    const withAttachments = milestones.filter((m) => m.attachment !== null);
-    const totalSeconds = sessions.reduce((acc, s) => acc + s.duration_seconds, 0);
-    const totalChainRecords = sessions.reduce((acc, s) => acc + s.record_count, 0);
-    const activeFiles = listChainFiles(ACTIVE_DIR);
-    const sealedFiles = listChainFiles(SEALED_DIR);
-
-    let localSize = dirSize(ACTIVE_DIR) + dirSize(SEALED_DIR);
-    for (const file of [SESSIONS_FILE, MILESTONES_FILE, CONFIG_FILE, KEYSTORE_FILE]) {
-      try {
-        if (existsSync(file)) localSize += statSync(file).size;
-      } catch {
-        // ignore
-      }
-    }
-
-    const lines = [
-      "UseAI Data — Full Transparency Report",
-      "══════════════════════════════════════",
-      "",
-      "STORED LOCALLY (~/.useai/):",
-      `  Sealed sessions: ${sessions.length}`,
-      `  Active sessions: ${activeFiles.length} (running now on this machine)`,
-      `  Total tracked time: ${formatDuration(totalSeconds)}`,
-      `  Chain records: ${totalChainRecords} across ${sealedFiles.length} chain files`,
-      `  Chain integrity: ${signingAvailable ? "Ed25519 signed" : "Unsigned (signing unavailable)"}`,
-      `  Milestones (unpublished): ${unpublished.length}`,
-      `  Milestones (published): ${published.length}`,
-      `  Attachments: ${withAttachments.length}`,
-      `  Local storage size: ${formatFileSize(localSize)}`,
-      "",
-      "SESSION ISOLATION:",
-      "  Each parallel session gets its own chain file.",
-      "  Multiple AI tools can run simultaneously without conflicts.",
-      `  Chain files: ${ACTIVE_DIR}/ (active) → ${SEALED_DIR}/ (completed)`,
-      "",
-      "NETWORK CALLS MADE BY MCP SERVER: ZERO",
-      "  Data only leaves this machine when YOU run:",
-      "  • `useai sync` — publishes daily aggregate stats",
-      "  • `useai publish` — publishes selected milestones",
-      "",
-      "SETTINGS:",
-      `  Milestone tracking: ${config.milestone_tracking ? "ON" : "OFF"}`,
-      `  Auto-sync: ${config.auto_sync ? `ON (${config.sync_schedule}, ${config.review_window_minutes}min review window)` : "OFF"}`,
-      `  Share languages: ${config.share_languages ? "YES" : "NO"}`,
-      `  Share tools: ${config.share_tools ? "YES" : "NO"}`,
-      `  Share hours: ${config.share_hours ? "YES" : "NO"}`,
-      `  Share file count: ${config.share_file_count ? "YES" : "NO"}`,
-      "",
-      "NEVER CAPTURED (not stored anywhere):",
-      "  Code, prompts, file names, repo names, credentials",
-    ];
-
-    if (unpublished.length > 0) {
-      lines.push("", "UNPUBLISHED MILESTONES (local only):");
-      for (const m of unpublished.slice(-10)) {
-        const attach = m.attachment ? ` [${m.attachment.type}]` : "";
-        lines.push(`  ${m.id}: "${m.title}" — ${m.category}, ${m.duration_minutes}m${attach}`);
-      }
-      if (unpublished.length > 10) {
-        lines.push(`  ... and ${unpublished.length - 10} more`);
-      }
-    }
-
-    if (published.length > 0) {
-      lines.push("", "PUBLISHED MILESTONES (on useai.dev):");
-      for (const m of published.slice(-5)) {
-        lines.push(`  ${m.id}: "${m.title}" — published ${m.published_at?.slice(0, 10)}`);
-      }
-    }
-
-    lines.push(
-      "",
-      "ACTIONS:",
-      "  Toggle milestones: useai_local_data action='toggle_milestones'",
-      "  Toggle auto-sync: useai_local_data action='toggle_sync'",
-      "  Export all data: useai_local_data action='export'",
-      "  Delete all local data: useai_local_data action='delete_all'",
-      "  Delete server data: visit useai.dev/settings"
-    );
-
-    return { content: [{ type: "text" as const, text: lines.join("\n") }] };
   }
 );
 
