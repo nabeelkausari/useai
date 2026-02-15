@@ -298,6 +298,54 @@ No "flagged" or punitive state. Just: "this data is cryptographically signed" or
 
 These are backstops, not primary detection. The chain does the heavy lifting.
 
+#### Performance Cost: Chain vs Plain JSON
+
+The hash chain adds cryptographic operations to every record. Here's the actual overhead:
+
+**Per-record cost (every heartbeat, session start/end, milestone):**
+
+| | Plain JSON | Signed Hash Chain | Difference |
+|---|---|---|---|
+| Compute | `JSON.stringify` only | + 1 SHA-256 (~5μs) + 1 Ed25519 sign (~100μs) | +0.1ms |
+| Storage per record | ~150 bytes | ~400 bytes (adds prev_hash, hash, signature) | ~2.5x |
+| File write | append line to JSONL | identical — still append line | none |
+
+The crypto adds ~0.1ms per record. The file I/O (disk write) takes ~1ms. **The disk is the bottleneck, not the crypto.** The signing overhead is invisible in practice.
+
+**One-time cost (first MCP run ever):**
+
+| Operation | Time |
+|---|---|
+| Generate Ed25519 keypair | ~1ms |
+| PBKDF2 key derivation (100K iterations) | ~100-200ms |
+| Encrypt + write keystore | ~1ms |
+
+After first run, subsequent MCP startups decrypt the existing key (~100-200ms for PBKDF2). This happens once per session launch and is not noticeable.
+
+**Storage at scale (local disk):**
+
+| Usage | Plain JSON | With Chain |
+|---|---|---|
+| 100 sessions (~15K records) | ~2 MB | ~5 MB |
+| 1,000 sessions (~150K records) | ~20 MB | ~50 MB |
+
+Negligible for local storage. Even heavy users won't exceed 50 MB.
+
+**Why the chain is worth it:**
+
+Without the chain, any AI tool can edit `~/.useai/sessions.json` directly — inflating hours, faking streaks, adding milestones. One prompt to Claude Code or Cursor and the JSON is rewritten. With the chain, tampering requires reverse-engineering the keystore encryption, key derivation scheme, and rebuilding the entire chain with valid signatures. That's not "edit a JSON file" — that's deliberate effort.
+
+**Trade-offs:**
+
+| Pros | Cons |
+|------|------|
+| AI can't trivially fake data | PBKDF2 adds ~150ms to MCP startup |
+| ~0.1ms overhead per record (invisible) | ~80 lines of chain logic to maintain |
+| Storage 2-3x but still trivial (MBs) | Keystore corruption makes old chains unverifiable |
+| Server verification is one-time gate | Determined attacker with source code access can still tamper |
+
+**Server-side role:** The server verifies chain signatures once at sync time, stamps data as "Verified" or "Unverified", and stores the stats. No ongoing chain processing after that. The chain earns its keep locally; on the server it's a one-time verification gate.
+
 ---
 
 ### What Is NEVER Captured
