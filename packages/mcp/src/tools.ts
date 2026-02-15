@@ -55,13 +55,14 @@ function writeJsonFile(path: string, data: Record<string, unknown>): void {
 function isConfiguredStandard(configPath: string): boolean {
   const config = readJsonFile(configPath);
   const servers = config['mcpServers'] as Record<string, unknown> | undefined;
-  return !!servers?.['useai'];
+  return !!servers?.['UseAI'];
 }
 
 function installStandard(configPath: string): void {
   const config = readJsonFile(configPath);
   const servers = (config['mcpServers'] as Record<string, unknown>) ?? {};
-  servers['useai'] = { ...MCP_ENTRY };
+  delete servers['useai']; // remove legacy key
+  servers['UseAI'] = { ...MCP_ENTRY };
   config['mcpServers'] = servers;
   writeJsonFile(configPath, config);
 }
@@ -70,7 +71,8 @@ function removeStandard(configPath: string): void {
   const config = readJsonFile(configPath);
   const servers = config['mcpServers'] as Record<string, unknown> | undefined;
   if (servers) {
-    delete servers['useai'];
+    delete servers['UseAI'];
+    delete servers['useai']; // remove legacy key
     if (Object.keys(servers).length === 0) {
       delete config['mcpServers'];
     }
@@ -83,13 +85,14 @@ function removeStandard(configPath: string): void {
 function isConfiguredVscode(configPath: string): boolean {
   const config = readJsonFile(configPath);
   const servers = config['servers'] as Record<string, unknown> | undefined;
-  return !!servers?.['useai'];
+  return !!servers?.['UseAI'];
 }
 
 function installVscode(configPath: string): void {
   const config = readJsonFile(configPath);
   const servers = (config['servers'] as Record<string, unknown>) ?? {};
-  servers['useai'] = { command: MCP_ENTRY.command, args: MCP_ENTRY.args };
+  delete servers['useai'];
+  servers['UseAI'] = { command: MCP_ENTRY.command, args: MCP_ENTRY.args };
   config['servers'] = servers;
   writeJsonFile(configPath, config);
 }
@@ -98,6 +101,7 @@ function removeVscode(configPath: string): void {
   const config = readJsonFile(configPath);
   const servers = config['servers'] as Record<string, unknown> | undefined;
   if (servers) {
+    delete servers['UseAI'];
     delete servers['useai'];
     if (Object.keys(servers).length === 0) {
       delete config['servers'];
@@ -111,13 +115,14 @@ function removeVscode(configPath: string): void {
 function isConfiguredZed(configPath: string): boolean {
   const config = readJsonFile(configPath);
   const servers = config['context_servers'] as Record<string, unknown> | undefined;
-  return !!servers?.['useai'];
+  return !!servers?.['UseAI'];
 }
 
 function installZed(configPath: string): void {
   const config = readJsonFile(configPath);
   const servers = (config['context_servers'] as Record<string, unknown>) ?? {};
-  servers['useai'] = {
+  delete servers['useai'];
+  servers['UseAI'] = {
     command: { path: MCP_ENTRY.command, args: MCP_ENTRY.args },
     settings: {},
   };
@@ -129,6 +134,7 @@ function removeZed(configPath: string): void {
   const config = readJsonFile(configPath);
   const servers = config['context_servers'] as Record<string, unknown> | undefined;
   if (servers) {
+    delete servers['UseAI'];
     delete servers['useai'];
     if (Object.keys(servers).length === 0) {
       delete config['context_servers'];
@@ -158,13 +164,14 @@ function writeTomlFile(path: string, data: Record<string, unknown>): void {
 function isConfiguredToml(configPath: string): boolean {
   const config = readTomlFile(configPath);
   const servers = config['mcp_servers'] as Record<string, unknown> | undefined;
-  return !!servers?.['useai'];
+  return !!servers?.['UseAI'];
 }
 
 function installToml(configPath: string): void {
   const config = readTomlFile(configPath);
   const servers = (config['mcp_servers'] as Record<string, unknown>) ?? {};
-  servers['useai'] = { command: MCP_ENTRY.command, args: MCP_ENTRY.args };
+  delete servers['useai'];
+  servers['UseAI'] = { command: MCP_ENTRY.command, args: MCP_ENTRY.args };
   config['mcp_servers'] = servers;
   writeTomlFile(configPath, config);
 }
@@ -173,6 +180,7 @@ function removeToml(configPath: string): void {
   const config = readTomlFile(configPath);
   const servers = config['mcp_servers'] as Record<string, unknown> | undefined;
   if (servers) {
+    delete servers['UseAI'];
     delete servers['useai'];
     if (Object.keys(servers).length === 0) {
       delete config['mcp_servers'];
@@ -202,14 +210,15 @@ function writeYamlFile(path: string, data: Record<string, unknown>): void {
 function isConfiguredYaml(configPath: string): boolean {
   const config = readYamlFile(configPath);
   const extensions = config['extensions'] as Record<string, unknown> | undefined;
-  return !!extensions?.['useai'];
+  return !!extensions?.['UseAI'];
 }
 
 function installYaml(configPath: string): void {
   const config = readYamlFile(configPath);
   const extensions = (config['extensions'] as Record<string, unknown>) ?? {};
-  extensions['useai'] = {
-    name: 'useai',
+  delete extensions['useai'];
+  extensions['UseAI'] = {
+    name: 'UseAI',
     cmd: MCP_ENTRY.command,
     args: MCP_ENTRY.args,
     enabled: true,
@@ -223,6 +232,7 @@ function removeYaml(configPath: string): void {
   const config = readYamlFile(configPath);
   const extensions = config['extensions'] as Record<string, unknown> | undefined;
   if (extensions) {
+    delete extensions['UseAI'];
     delete extensions['useai'];
     if (Object.keys(extensions).length === 0) {
       delete config['extensions'];

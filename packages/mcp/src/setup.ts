@@ -132,7 +132,7 @@ async function installFlow(tools: AiTool[], autoYes: boolean, explicit: boolean)
     }
   }
 
-  console.log(`\n  Done! useai MCP server configured in ${chalk.bold(String(toInstall.length))} tool${toInstall.length === 1 ? '' : 's'}.\n`);
+  console.log(`\n  Done! UseAI MCP server configured in ${chalk.bold(String(toInstall.length))} tool${toInstall.length === 1 ? '' : 's'}.\n`);
 }
 
 async function removeFlow(tools: AiTool[], autoYes: boolean, explicit: boolean): Promise<void> {
@@ -168,18 +168,18 @@ async function removeFlow(tools: AiTool[], autoYes: boolean, explicit: boolean):
   });
 
   if (configured.length === 0) {
-    console.log(dim('useai is not configured in any AI tools.'));
+    console.log(dim('UseAI is not configured in any AI tools.'));
     return;
   }
 
-  console.log(`\n  Found useai configured in ${chalk.bold(String(configured.length))} tool${configured.length === 1 ? '' : 's'}:\n`);
+  console.log(`\n  Found UseAI configured in ${chalk.bold(String(configured.length))} tool${configured.length === 1 ? '' : 's'}:\n`);
 
   let toRemove: AiTool[];
   if (autoYes) {
     toRemove = configured;
   } else {
     const selected = await checkbox({
-      message: 'Select tools to remove useai from:',
+      message: 'Select tools to remove UseAI from:',
       choices: configured.map((t) => ({
         name: t.name,
         value: t.id,
@@ -205,20 +205,20 @@ async function removeFlow(tools: AiTool[], autoYes: boolean, explicit: boolean):
     }
   }
 
-  console.log(`\n  Done! useai removed from ${chalk.bold(String(toRemove.length))} tool${toRemove.length === 1 ? '' : 's'}.\n`);
+  console.log(`\n  Done! UseAI removed from ${chalk.bold(String(toRemove.length))} tool${toRemove.length === 1 ? '' : 's'}.\n`);
 }
 
 function showHelp(): void {
   console.log(`
   ${chalk.bold('Usage:')} npx @devness/useai mcp [tools...] [options]
 
-  Configure useai MCP server in your AI tools.
+  Configure UseAI MCP server in your AI tools.
 
   ${chalk.bold('Arguments:')}
     tools       Specific tool names (e.g. codex cursor vscode)
 
   ${chalk.bold('Options:')}
-    --remove    Remove useai from configured tools
+    --remove    Remove UseAI from configured tools
     --status    Show configuration status without modifying
     -y, --yes   Skip confirmation, auto-select all detected tools
     -h, --help  Show this help message

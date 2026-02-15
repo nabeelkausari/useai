@@ -72,7 +72,7 @@ function getMilestones(): Milestone[] {
 // ── MCP Server ─────────────────────────────────────────────────────────────────
 
 const server = new McpServer({
-  name: 'useai',
+  name: 'UseAI',
   version: VERSION,
 });
 

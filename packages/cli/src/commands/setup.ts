@@ -119,7 +119,7 @@ async function installFlow(tools: AiTool[], autoYes: boolean, explicit: boolean)
     }
   }
 
-  console.log(`\n  Done! useai MCP server configured in ${chalk.bold(String(toInstall.length))} tool${toInstall.length === 1 ? '' : 's'}.\n`);
+  console.log(`\n  Done! UseAI MCP server configured in ${chalk.bold(String(toInstall.length))} tool${toInstall.length === 1 ? '' : 's'}.\n`);
 }
 
 async function removeFlow(tools: AiTool[], autoYes: boolean, explicit: boolean): Promise<void> {
@@ -160,18 +160,18 @@ async function removeFlow(tools: AiTool[], autoYes: boolean, explicit: boolean):
   });
 
   if (configured.length === 0) {
-    console.log(info('useai is not configured in any AI tools.'));
+    console.log(info('UseAI is not configured in any AI tools.'));
     return;
   }
 
-  console.log(`\n  Found useai configured in ${chalk.bold(String(configured.length))} tool${configured.length === 1 ? '' : 's'}:\n`);
+  console.log(`\n  Found UseAI configured in ${chalk.bold(String(configured.length))} tool${configured.length === 1 ? '' : 's'}:\n`);
 
   let toRemove: AiTool[];
   if (autoYes) {
     toRemove = configured;
   } else {
     const selected = await checkbox({
-      message: 'Select tools to remove useai from:',
+      message: 'Select tools to remove UseAI from:',
       choices: configured.map((t) => ({
         name: t.name,
         value: t.id,
@@ -197,13 +197,13 @@ async function removeFlow(tools: AiTool[], autoYes: boolean, explicit: boolean):
     }
   }
 
-  console.log(`\n  Done! useai removed from ${chalk.bold(String(toRemove.length))} tool${toRemove.length === 1 ? '' : 's'}.\n`);
+  console.log(`\n  Done! UseAI removed from ${chalk.bold(String(toRemove.length))} tool${toRemove.length === 1 ? '' : 's'}.\n`);
 }
 
 export const mcpCommand = new Command('mcp')
-  .description('Configure useai MCP server in your AI tools')
+  .description('Configure UseAI MCP server in your AI tools')
   .argument('[tools...]', 'Specific tool names (e.g. codex cursor vscode)')
-  .option('--remove', 'Remove useai from configured tools')
+  .option('--remove', 'Remove UseAI from configured tools')
   .option('--status', 'Show configuration status without modifying')
   .option('-y, --yes', 'Skip confirmation, auto-select all detected tools')
   .action(async (toolNames: string[], opts: { remove?: boolean; status?: boolean; yes?: boolean }) => {
