@@ -64,7 +64,6 @@ describe('AI_TOOLS registry', () => {
   it('contains all expected tool IDs', () => {
     const ids = AI_TOOLS.map((t) => t.id);
     expect(ids).toContain('claude-code');
-    expect(ids).toContain('claude-desktop');
     expect(ids).toContain('cursor');
     expect(ids).toContain('windsurf');
     expect(ids).toContain('vscode');
@@ -252,10 +251,13 @@ describe('Standard config format (mcpServers)', () => {
       expect(written.otherConfig).toBe('keep');
     });
 
-    it('does nothing when mcpServers key does not exist', () => {
+    it('does not rewrite config when mcpServers key does not exist', () => {
       mockFileContent(JSON.stringify({ otherKey: 'value' }));
       tool().remove();
-      expect(mockedWriteFileSync).not.toHaveBeenCalled();
+      const configWrites = mockedWriteFileSync.mock.calls.filter(
+        (call) => String(call[0]) === tool().getConfigPath(),
+      );
+      expect(configWrites).toHaveLength(0);
     });
   });
 });
@@ -497,10 +499,13 @@ describe('TOML config format (mcp_servers) — Codex', () => {
       expect(written.mcp_servers).toBeUndefined();
     });
 
-    it('does nothing when mcp_servers does not exist', () => {
+    it('does not rewrite config when mcp_servers does not exist', () => {
       mockFileContent(JSON.stringify({ other: 'value' }));
       tool().remove();
-      expect(mockedWriteFileSync).not.toHaveBeenCalled();
+      const configWrites = mockedWriteFileSync.mock.calls.filter(
+        (call) => String(call[0]) === tool().getConfigPath(),
+      );
+      expect(configWrites).toHaveLength(0);
     });
   });
 });
@@ -589,10 +594,13 @@ describe('YAML config format (extensions) — Goose', () => {
       expect(written.extensions).toBeUndefined();
     });
 
-    it('does nothing when extensions does not exist', () => {
+    it('does not rewrite config when extensions does not exist', () => {
       mockFileContent(JSON.stringify({ other: 'value' }));
       tool().remove();
-      expect(mockedWriteFileSync).not.toHaveBeenCalled();
+      const configWrites = mockedWriteFileSync.mock.calls.filter(
+        (call) => String(call[0]) === tool().getConfigPath(),
+      );
+      expect(configWrites).toHaveLength(0);
     });
   });
 });
@@ -683,7 +691,6 @@ describe('matchesTool (via resolveTools)', () => {
     const { matched } = resolveTools(['claude']);
     const ids = matched.map((t) => t.id);
     expect(ids).toContain('claude-code');
-    expect(ids).toContain('claude-desktop');
   });
 
   it('matches partial name substring', () => {

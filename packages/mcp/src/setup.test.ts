@@ -5,6 +5,7 @@ import type { AiTool } from './tools.js';
 vi.mock('./tools.js', () => ({
   AI_TOOLS: [] as AiTool[],
   resolveTools: vi.fn(),
+  USEAI_INSTRUCTIONS_TEXT: 'mock instructions text',
 }));
 
 // Mock inquirer prompts
@@ -45,6 +46,7 @@ function createMockTool(overrides: Partial<AiTool> = {}): AiTool {
     getConfigPath: vi.fn(() => '/home/user/.config/claude/config.json'),
     install: vi.fn(),
     remove: vi.fn(),
+    getManualHint: vi.fn(() => null),
     ...overrides,
   };
 }
@@ -253,7 +255,7 @@ describe('setup', () => {
       expect(tool2.install).toHaveBeenCalled();
     });
 
-    it('skips already-configured tools in auto-yes mode', async () => {
+    it('re-installs already-configured tools to update instructions in auto-yes mode', async () => {
       const configured = createMockTool({
         id: 'claude',
         name: 'Claude Code',
@@ -270,7 +272,7 @@ describe('setup', () => {
 
       await runSetup(['-y']);
 
-      expect(configured.install).not.toHaveBeenCalled();
+      expect(configured.install).toHaveBeenCalled();
       expect(unconfigured.install).toHaveBeenCalled();
     });
 
@@ -432,7 +434,7 @@ describe('setup', () => {
       expect(tool.install).toHaveBeenCalled();
     });
 
-    it('skips already configured tools in explicit mode', async () => {
+    it('updates already configured tools in explicit mode', async () => {
       const tool = createMockTool({
         id: 'claude',
         name: 'Claude Code',
@@ -446,9 +448,9 @@ describe('setup', () => {
 
       await runSetup(['claude']);
 
-      expect(tool.install).not.toHaveBeenCalled();
+      expect(tool.install).toHaveBeenCalled();
       const output = consoleSpy.mock.calls.map((c) => c[0]).join('\n');
-      expect(output).toContain('already configured');
+      expect(output).toContain('updated');
     });
 
     it('handles explicit tool removal with --remove', async () => {

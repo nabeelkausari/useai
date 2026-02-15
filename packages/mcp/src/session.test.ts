@@ -5,20 +5,22 @@ import type { KeyObject } from 'node:crypto';
 
 const mockBuildChainRecord = vi.fn();
 const mockEnsureDir = vi.fn();
-let sessionIdCounter = 0;
 
-vi.mock('@useai/shared', () => ({
-  ACTIVE_DIR: '/tmp/mock-useai/data/active',
-  KEYSTORE_FILE: '/tmp/mock-useai/keystore.json',
-  GENESIS_HASH: 'GENESIS',
-  ensureDir: (...args: unknown[]) => mockEnsureDir(...args),
-  readJson: vi.fn(),
-  writeJson: vi.fn(),
-  buildChainRecord: (...args: unknown[]) => mockBuildChainRecord(...args),
-  decryptKeystore: vi.fn(),
-  generateKeystore: vi.fn(),
-  generateSessionId: () => `session-${++sessionIdCounter}`,
-}));
+vi.mock('@useai/shared', () => {
+  let sessionCounter = 0;
+  return {
+    ACTIVE_DIR: '/tmp/mock-useai/data/active',
+    KEYSTORE_FILE: '/tmp/mock-useai/keystore.json',
+    GENESIS_HASH: 'GENESIS',
+    ensureDir: (...args: unknown[]) => mockEnsureDir(...args),
+    readJson: vi.fn(),
+    writeJson: vi.fn(),
+    buildChainRecord: (...args: unknown[]) => mockBuildChainRecord(...args),
+    decryptKeystore: vi.fn(),
+    generateKeystore: vi.fn(),
+    generateSessionId: () => `session-${++sessionCounter}`,
+  };
+});
 
 // ── Mock node:fs ────────────────────────────────────────────────────────────────
 

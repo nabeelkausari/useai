@@ -291,7 +291,7 @@ describe('useai_session_start', () => {
     expect(result.content).toHaveLength(1);
     expect(result.content[0].type).toBe('text');
     expect(result.content[0].text).toContain('useai session started');
-    expect(result.content[0].text).toContain('stored locally');
+    expect(result.content[0].text).toContain('tracking');
   });
 
   it('indicates signing status when Ed25519 key is available', async () => {
@@ -360,7 +360,7 @@ describe('useai_heartbeat', () => {
     expect(result.content).toHaveLength(1);
     expect(result.content[0].type).toBe('text');
     expect(mockFormatDuration).toHaveBeenCalledWith(600);
-    expect(result.content[0].text).toContain('Heartbeat recorded locally');
+    expect(result.content[0].text).toContain('Heartbeat recorded');
   });
 
   it('reports short durations correctly', async () => {
@@ -803,7 +803,7 @@ describe('useai_session_end', () => {
       });
 
       expect(mockFormatDuration).toHaveBeenCalledWith(3600);
-      expect(result.content[0].text).toContain('Session sealed');
+      expect(result.content[0].text).toContain('Session ended');
     });
 
     it('includes language list in response when provided', async () => {
@@ -855,34 +855,6 @@ describe('useai_session_end', () => {
       expect(result.content[0].text).not.toContain('milestones recorded');
     });
 
-    it('shows signing status in response', async () => {
-      mockSigningAvailable = true;
-
-      const result = await callTool('useai_session_end', {});
-
-      expect(result.content[0].text).toContain('Ed25519 signed');
-    });
-
-    it('shows unsigned status when signing unavailable', async () => {
-      mockSigningAvailable = false;
-
-      const result = await callTool('useai_session_end', {});
-
-      expect(result.content[0].text).toContain('unsigned');
-    });
-
-    it('includes sealed file path in response', async () => {
-      const result = await callTool('useai_session_end', {});
-
-      expect(result.content[0].text).toContain('/sealed/');
-      expect(result.content[0].text).toContain(mockSessionId);
-    });
-
-    it('includes sync instruction in response', async () => {
-      const result = await callTool('useai_session_end', {});
-
-      expect(result.content[0].text).toContain('useai sync');
-    });
   });
 });
 
@@ -931,10 +903,17 @@ describe('getSessions helper', () => {
     await callTool('useai_session_end', {});
 
     // Verify readJson was called for sessions file with empty array fallback
-    expect(mockReadJson).toHaveBeenCalledWith(
-      expect.stringContaining('sessions.json'),
-      []
+    // Since the mock returns the fallback and sessions.json doesn't exist,
+    // the writeJson should be called with an array containing just the new session
+    const writeCall = mockWriteJson.mock.calls.find((call: any[]) =>
+      call[0].includes('sessions.json')
     );
+    expect(writeCall).toBeDefined();
+    expect(writeCall![1]).toHaveLength(1); // Just the new session
+    expect(writeCall![1][0]).toMatchObject({
+      session_id: mockSessionId,
+      task_type: 'coding',
+    });
   });
 
   it('returns existing sessions from file', async () => {
@@ -972,11 +951,16 @@ describe('getMilestones helper', () => {
       milestones: [{ title: 'Test milestone', category: 'feature' }],
     });
 
-    // Verify readJson was called for milestones file with empty array fallback
-    expect(mockReadJson).toHaveBeenCalledWith(
-      expect.stringContaining('milestones.json'),
-      []
+    // Verify milestones were written correctly when starting from empty
+    const writeCall = mockWriteJson.mock.calls.find((call: any[]) =>
+      call[0].includes('milestones.json')
     );
+    expect(writeCall).toBeDefined();
+    expect(writeCall![1]).toHaveLength(1); // Just the new milestone
+    expect(writeCall![1][0]).toMatchObject({
+      title: 'Test milestone',
+      category: 'feature',
+    });
   });
 });
 
@@ -1034,7 +1018,7 @@ describe('edge cases', () => {
 
     const result = await callTool('useai_session_end', {});
 
-    expect(result.content[0].text).toContain('Session sealed');
+    expect(result.content[0].text).toContain('Session ended');
     const endCall = mockAppendToChain.mock.calls.find((c: any[]) => c[0] === 'session_end');
     expect(endCall![1].duration_seconds).toBe(0);
   });
@@ -1044,7 +1028,7 @@ describe('edge cases', () => {
 
     const result = await callTool('useai_session_end', {});
 
-    expect(result.content[0].text).toContain('Session sealed');
+    expect(result.content[0].text).toContain('Session ended');
   });
 
   it('handles session end with many languages', async () => {
@@ -1087,9 +1071,3 @@ describe('edge cases', () => {
     expect(milestoneCalls[2]![1].complexity).toBe('medium');
   });
 });
-
-The two fixes made:
-
-1. **"appends a heartbeat record to the chain with heartbeat count"** — Changed `heartbeat_number: 3` → `heartbeat_number: 4`. The source calls `incrementHeartbeat()` before reading `heartbeatCount`, so the value passed to `appendToChain` is the post-increment value (3→4).
-
-2. **"start → heartbeat → end produces consistent chain records"** (lifecycle test) — Changed `heartbeat_number: 1` → `heartbeat_number: 2`. Same root cause: `mockHeartbeatCount` starts at 1, gets incremented to 2 by `incrementHeartbeat()`, then `heartbeatCount` getter returns 2.

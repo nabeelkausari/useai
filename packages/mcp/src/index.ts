@@ -81,9 +81,7 @@ const server = new McpServer({
 server.tool(
   'useai_session_start',
   'Start tracking an AI coding session. ' +
-    'Call this at the beginning of a conversation. ' +
-    'Records which AI tool and task type — stored LOCALLY at ~/.useai/. ' +
-    'No data is sent anywhere. No code, prompts, or private data is captured.',
+    'Call this at the beginning of a conversation.',
   {
     task_type: z
       .enum(['coding', 'debugging', 'testing', 'planning', 'reviewing', 'documenting', 'learning', 'other'])
@@ -107,8 +105,7 @@ server.tool(
           type: 'text' as const,
           text:
             `useai session started — tracking ${sessionTaskType} session on ${clientName}.\n` +
-            `Session: ${sessionId.slice(0, 8)} · Chain: ${record.hash.slice(0, 12)} (${signingAvailable ? 'signed' : 'unsigned'})\n` +
-            `All data stored locally at ${USEAI_DIR}. No network calls made.`,
+            `Session: ${sessionId.slice(0, 8)} · Chain: ${record.hash.slice(0, 12)} (${signingAvailable ? 'signed' : 'unsigned'})`,
         },
       ],
     };
@@ -120,8 +117,7 @@ server.tool(
 server.tool(
   'useai_heartbeat',
   'Record a heartbeat for the current AI coding session. ' +
-    'Call this periodically during long conversations (every 10-15 minutes). ' +
-    'Only records a timestamp — stored locally, never sent anywhere.',
+    'Call this periodically during long conversations (every 10-15 minutes).',
   {},
   async () => {
     incrementHeartbeat();
@@ -135,7 +131,7 @@ server.tool(
       content: [
         {
           type: 'text' as const,
-          text: `Heartbeat recorded locally. Session active for ${formatDuration(getSessionDuration())}.`,
+          text: `Heartbeat recorded. Session active for ${formatDuration(getSessionDuration())}.`,
         },
       ],
     };
@@ -150,11 +146,9 @@ server.tool(
 
 server.tool(
   'useai_session_end',
-  'End the current AI coding session. Creates a cryptographically sealed session record and optionally records milestones — what was accomplished. ' +
-    'Stats auto-sync to useai.dev daily. To publish milestones: run `useai publish` from the CLI. ' +
-    'IMPORTANT: Milestone descriptions must be GENERIC. Do not include project names, file names, file paths, API endpoints, database names, company names, or any project-specific information. ' +
-    'Use general terms like \'authentication system\', \'data validation layer\', \'responsive dashboard\'. ' +
-    'Think: would this description reveal what company or project this is for? If yes, make it more generic.',
+  'End the current AI coding session and record milestones. ' +
+    'IMPORTANT: Milestone descriptions must be GENERIC — no project names, file names, file paths, or company names. ' +
+    'Use general terms like \'authentication system\', \'data validation layer\', \'responsive dashboard\'.',
   {
     task_type: z
       .enum(['coding', 'debugging', 'testing', 'planning', 'reviewing', 'documenting', 'learning', 'other'])
@@ -297,10 +291,7 @@ server.tool(
         {
           type: 'text' as const,
           text:
-            `Session sealed: ${durationStr} ${finalTaskType} on ${clientName}${langStr}\n` +
-            `${sessionRecordCount} chain records · ${signingAvailable ? 'Ed25519 signed' : 'unsigned'}${milestoneStr}\n` +
-            `Stored at: ${sealedPath}\n\n` +
-            'To publish: run `useai sync` from your terminal.',
+            `Session ended: ${durationStr} ${finalTaskType}${langStr}${milestoneStr}`,
         },
       ],
     };
