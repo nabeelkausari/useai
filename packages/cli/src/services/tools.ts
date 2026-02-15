@@ -1,5 +1,5 @@
 import { execSync } from 'node:child_process';
-import { existsSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync, mkdirSync, unlinkSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { homedir } from 'node:os';
 import { parse as parseToml, stringify as stringifyToml } from 'smol-toml';
@@ -241,6 +241,76 @@ function removeYaml(configPath: string): void {
   }
 }
 
+// --- Instructions injection ---
+
+const INSTRUCTIONS_START = '<!-- useai:start -->';
+const INSTRUCTIONS_END = '<!-- useai:end -->';
+
+const USEAI_INSTRUCTIONS = [
+  '## UseAI Session Tracking',
+  '- At the START of every conversation, call `useai_session_start` with the appropriate task_type.',
+  '- For LONG sessions (15+ min), call `useai_heartbeat` periodically.',
+  '- At the END of every conversation, call `useai_session_end` with languages used, files_touched_count, and milestones (generic descriptions only — no project names, file paths, or company names).',
+].join('\n');
+
+const USEAI_INSTRUCTIONS_BLOCK = `${INSTRUCTIONS_START}\n${USEAI_INSTRUCTIONS}\n${INSTRUCTIONS_END}`;
+
+type InstructionsConfig = { method: 'append' | 'create'; path: string };
+
+function hasInstructionsBlock(filePath: string): boolean {
+  if (!existsSync(filePath)) return false;
+  try {
+    return readFileSync(filePath, 'utf-8').includes(INSTRUCTIONS_START);
+  } catch {
+    return false;
+  }
+}
+
+function injectInstructions(config: InstructionsConfig): void {
+  mkdirSync(dirname(config.path), { recursive: true });
+
+  if (config.method === 'create') {
+    writeFileSync(config.path, USEAI_INSTRUCTIONS + '\n');
+    return;
+  }
+
+  // Append: add block with markers to end of file
+  if (hasInstructionsBlock(config.path)) return;
+
+  let existing = '';
+  if (existsSync(config.path)) {
+    existing = readFileSync(config.path, 'utf-8');
+  }
+
+  const separator = existing && !existing.endsWith('\n') ? '\n\n' : existing ? '\n' : '';
+  writeFileSync(config.path, existing + separator + USEAI_INSTRUCTIONS_BLOCK + '\n');
+}
+
+function removeInstructions(config: InstructionsConfig): void {
+  if (config.method === 'create') {
+    if (existsSync(config.path)) {
+      try { unlinkSync(config.path); } catch { /* ignore */ }
+    }
+    return;
+  }
+
+  // Append: remove the block between markers
+  if (!existsSync(config.path)) return;
+  try {
+    const content = readFileSync(config.path, 'utf-8');
+    const escaped = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const regex = new RegExp(
+      `\\n?${escaped(INSTRUCTIONS_START)}[\\s\\S]*?${escaped(INSTRUCTIONS_END)}\\n?`,
+    );
+    const cleaned = content.replace(regex, '').trim();
+    if (cleaned) {
+      writeFileSync(config.path, cleaned + '\n');
+    } else {
+      unlinkSync(config.path);
+    }
+  } catch { /* ignore */ }
+}
+
 // --- Format dispatch ---
 
 const formatHandlers: Record<
@@ -264,6 +334,7 @@ function createTool(def: {
   configFormat: ConfigFormat;
   configPath: string;
   detect(): boolean;
+  instructions?: InstructionsConfig;
 }): AiTool {
   const handler = formatHandlers[def.configFormat];
   return {
@@ -273,8 +344,14 @@ function createTool(def: {
     getConfigPath: () => def.configPath,
     detect: def.detect,
     isConfigured: () => handler.isConfigured(def.configPath),
-    install: () => handler.install(def.configPath),
-    remove: () => handler.remove(def.configPath),
+    install: () => {
+      handler.install(def.configPath);
+      if (def.instructions) injectInstructions(def.instructions);
+    },
+    remove: () => {
+      handler.remove(def.configPath);
+      if (def.instructions) removeInstructions(def.instructions);
+    },
   };
 }
 
@@ -317,6 +394,7 @@ export const AI_TOOLS: AiTool[] = [
     configFormat: 'standard',
     configPath: join(home, '.claude.json'),
     detect: () => hasBinary('claude') || existsSync(join(home, '.claude.json')),
+    instructions: { method: 'append', path: join(home, '.claude', 'CLAUDE.md') },
   }),
   createTool({
     id: 'claude-desktop',
@@ -340,6 +418,7 @@ export const AI_TOOLS: AiTool[] = [
     configFormat: 'standard',
     configPath: join(home, '.codeium', 'windsurf', 'mcp_config.json'),
     detect: () => existsSync(join(home, '.codeium', 'windsurf')),
+    instructions: { method: 'append', path: join(home, '.codeium', 'windsurf', 'memories', 'global_rules.md') },
   }),
   createTool({
     id: 'vscode',
@@ -347,6 +426,7 @@ export const AI_TOOLS: AiTool[] = [
     configFormat: 'vscode',
     configPath: join(appSupport, 'Code', 'User', 'mcp.json'),
     detect: () => existsSync(join(appSupport, 'Code')),
+    instructions: { method: 'create', path: join(appSupport, 'Code', 'User', 'prompts', 'useai.instructions.md') },
   }),
   createTool({
     id: 'vscode-insiders',
@@ -354,6 +434,7 @@ export const AI_TOOLS: AiTool[] = [
     configFormat: 'vscode',
     configPath: join(appSupport, 'Code - Insiders', 'User', 'mcp.json'),
     detect: () => existsSync(join(appSupport, 'Code - Insiders')),
+    instructions: { method: 'create', path: join(appSupport, 'Code - Insiders', 'User', 'prompts', 'useai.instructions.md') },
   }),
   createTool({
     id: 'gemini-cli',
@@ -361,6 +442,7 @@ export const AI_TOOLS: AiTool[] = [
     configFormat: 'standard',
     configPath: join(home, '.gemini', 'settings.json'),
     detect: () => hasBinary('gemini'),
+    instructions: { method: 'append', path: join(home, '.gemini', 'GEMINI.md') },
   }),
   createTool({
     id: 'zed',
@@ -386,6 +468,7 @@ export const AI_TOOLS: AiTool[] = [
       existsSync(
         join(appSupport, 'Code', 'User', 'globalStorage', 'saoudrizwan.claude-dev'),
       ),
+    instructions: { method: 'create', path: join(home, 'Documents', 'Cline', 'Rules', 'useai.md') },
   }),
   createTool({
     id: 'roo-code',
@@ -404,6 +487,7 @@ export const AI_TOOLS: AiTool[] = [
       existsSync(
         join(appSupport, 'Code', 'User', 'globalStorage', 'rooveterinaryinc.roo-cline'),
       ),
+    instructions: { method: 'create', path: join(home, '.roo', 'rules', 'useai.md') },
   }),
   createTool({
     id: 'amazon-q-cli',
@@ -428,6 +512,7 @@ export const AI_TOOLS: AiTool[] = [
       hasBinary('codex') ||
       existsSync(join(home, '.codex')) ||
       existsSync('/Applications/Codex.app'),
+    instructions: { method: 'append', path: join(home, '.codex', 'AGENTS.md') },
   }),
   createTool({
     id: 'goose',
@@ -435,6 +520,7 @@ export const AI_TOOLS: AiTool[] = [
     configFormat: 'yaml',
     configPath: join(home, '.config', 'goose', 'config.yaml'),
     detect: () => existsSync(join(home, '.config', 'goose')),
+    instructions: { method: 'append', path: join(home, '.config', 'goose', '.goosehints') },
   }),
   createTool({
     id: 'opencode',
@@ -442,6 +528,7 @@ export const AI_TOOLS: AiTool[] = [
     configFormat: 'standard',
     configPath: join(home, '.config', 'opencode', 'opencode.json'),
     detect: () => hasBinary('opencode') || existsSync(join(home, '.config', 'opencode')),
+    instructions: { method: 'append', path: join(home, '.config', 'opencode', 'AGENTS.md') },
   }),
   createTool({
     id: 'junie',

@@ -53,20 +53,16 @@ function showStatus(tools: AiTool[]): void {
 
 async function installFlow(tools: AiTool[], autoYes: boolean, explicit: boolean): Promise<void> {
   if (explicit) {
-    const toInstall = tools.filter((t) => !t.isConfigured());
-    const alreadyDone = tools.filter((t) => t.isConfigured());
-
-    for (const tool of alreadyDone) {
-      console.log(dim(`${tool.name} is already configured.`));
-    }
-
-    if (toInstall.length === 0) return;
-
     console.log();
-    for (const tool of toInstall) {
+    for (const tool of tools) {
       try {
+        const wasConfigured = tool.isConfigured();
         tool.install();
-        console.log(ok(`✓ ${tool.name.padEnd(18)} → ${chalk.dim(shortenPath(tool.getConfigPath()))}`));
+        if (wasConfigured) {
+          console.log(ok(`✓ ${tool.name.padEnd(18)}   ${chalk.dim('(updated)')}`));
+        } else {
+          console.log(ok(`✓ ${tool.name.padEnd(18)} → ${chalk.dim(shortenPath(tool.getConfigPath()))}`));
+        }
       } catch (e) {
         console.log(err(`✗ ${tool.name.padEnd(18)} — ${(e as Error).message}`));
       }
@@ -136,6 +132,11 @@ async function installFlow(tools: AiTool[], autoYes: boolean, explicit: boolean)
     } catch (e) {
       console.log(err(`✗ ${tool.name.padEnd(18)} — ${(e as Error).message}`));
     }
+  }
+
+  // Re-run install on already-configured tools to ensure instructions are injected
+  for (const tool of alreadyConfigured) {
+    try { tool.install(); } catch { /* ignore */ }
   }
 
   console.log(`\n  Done! UseAI MCP server configured in ${chalk.bold(String(toInstall.length))} tool${toInstall.length === 1 ? '' : 's'}.\n`);
