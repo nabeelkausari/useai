@@ -108,7 +108,7 @@ export async function ensureDaemon(): Promise<boolean> {
     npxPath = 'npx'; // fallback to PATH lookup
   }
 
-  const child = spawn(npxPath, ['-y', '@devness/useai', 'daemon', '--port', String(DAEMON_PORT)], {
+  const child = spawn(npxPath, ['-y', '@devness/useai@latest', 'daemon', '--port', String(DAEMON_PORT)], {
     detached: true,
     stdio: 'ignore',
   });
