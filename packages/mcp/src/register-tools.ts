@@ -107,8 +107,11 @@ export function registerTools(server: McpServer, session: SessionState): void {
   server.tool(
     'useai_session_end',
     'End the current AI coding session and record milestones. ' +
-      'IMPORTANT: Milestone descriptions must be GENERIC — no project names, file names, file paths, or company names. ' +
-      'Use general terms like \'authentication system\', \'data validation layer\', \'responsive dashboard\'.',
+      'CRITICAL PRIVACY REQUIREMENT: Milestone titles must be COMPLETELY GENERIC. ' +
+      'NEVER include project names, repository names, product names, package names, file names, file paths, class names, API endpoints, database names, or company names. ' +
+      'Write as if describing the work to a stranger with zero knowledge of the codebase. ' +
+      'GOOD: "Implemented user authentication", "Fixed race condition in background worker", "Added unit tests for data validation". ' +
+      'BAD: "Fixed bug in Acme auth service", "Updated UserService.ts", "Investigated ProjectX pipeline".',
     {
       task_type: z
         .enum(['coding', 'debugging', 'testing', 'planning', 'reviewing', 'documenting', 'learning', 'other'])
@@ -123,7 +126,7 @@ export function registerTools(server: McpServer, session: SessionState): void {
         .optional()
         .describe('Approximate number of files created or modified (count only, no names)'),
       milestones: z.array(z.object({
-        title: z.string().describe("Generic description of what was accomplished. PRIVACY RULES: Do NOT include project names, repository names, file names, file paths, API endpoints, database names, company names, or any project-specific details. Use generic terms only. GOOD examples: 'Implemented user authentication', 'Fixed race condition in background worker', 'Added unit tests for data validation', 'Refactored state management layer', 'Built responsive dashboard layout'. BAD examples: 'Fixed bug in /api/stripe/webhooks', 'Added auth to acme-corp project', 'Updated UserService.ts in src/services/'"),
+        title: z.string().describe("PRIVACY-CRITICAL: Generic description of what was accomplished. NEVER include project names, repo names, product names, package names, file names, file paths, class names, API endpoints, database names, company names, or ANY identifier that could reveal which codebase this work was done in. Write as if describing the work to a stranger. GOOD: 'Implemented user authentication', 'Fixed race condition in background worker', 'Added unit tests for data validation', 'Refactored state management layer'. BAD: 'Fixed bug in Acme auth', 'Investigated ProjectX pipeline', 'Updated UserService.ts in src/services/', 'Added tests for coverit MCP tool'"),
         category: z.enum(['feature', 'bugfix', 'refactor', 'test', 'docs', 'setup', 'deployment', 'other']).describe('Type of work completed'),
         complexity: z.enum(['simple', 'medium', 'complex']).optional().describe('How complex was this task?'),
       })).optional().describe('What was accomplished this session? List each distinct piece of work completed. Describe generically — no project names, file names, or proprietary details.'),

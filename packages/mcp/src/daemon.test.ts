@@ -314,7 +314,7 @@ function createMockActive(sessionOverrides: Record<string, unknown> = {}): MockA
 describe('daemon helpers', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    vi.useFakeTimers({ shouldAdvanceTime: true });
+    vi.useFakeTimers();
   });
 
   afterEach(() => {
@@ -325,6 +325,7 @@ describe('daemon helpers', () => {
 
   describe('parseBody', () => {
     it('parses a valid JSON object from the request body', async () => {
+      vi.useRealTimers();
       const payload = { task_type: 'coding', languages: ['typescript', 'python'] };
       const req = createMockRequest(JSON.stringify(payload));
 
@@ -334,6 +335,7 @@ describe('daemon helpers', () => {
     });
 
     it('returns undefined for an empty body', async () => {
+      vi.useRealTimers();
       const req = createMockRequest('');
 
       const result = await parseBody(req);
@@ -342,6 +344,7 @@ describe('daemon helpers', () => {
     });
 
     it('returns undefined when no data chunks are emitted', async () => {
+      vi.useRealTimers();
       const emitter = new EventEmitter() as IncomingMessage;
       process.nextTick(() => emitter.emit('end'));
 
@@ -351,6 +354,7 @@ describe('daemon helpers', () => {
     });
 
     it('parses a JSON array body', async () => {
+      vi.useRealTimers();
       const payload = [{ id: 1 }, { id: 2 }, { id: 3 }];
       const req = createMockRequest(JSON.stringify(payload));
 
@@ -360,6 +364,7 @@ describe('daemon helpers', () => {
     });
 
     it('parses nested JSON-RPC request bodies', async () => {
+      vi.useRealTimers();
       const payload = {
         jsonrpc: '2.0',
         method: 'tools/call',
@@ -374,12 +379,14 @@ describe('daemon helpers', () => {
     });
 
     it('rejects with SyntaxError for invalid JSON', async () => {
+      vi.useRealTimers();
       const req = createMockRequest('not valid json {{{');
 
       await expect(parseBody(req)).rejects.toThrow(SyntaxError);
     });
 
     it('rejects when the request stream emits an error', async () => {
+      vi.useRealTimers();
       const emitter = new EventEmitter() as IncomingMessage;
       const networkError = new Error('Connection reset by peer');
 
@@ -389,6 +396,7 @@ describe('daemon helpers', () => {
     });
 
     it('reassembles multi-chunk request bodies correctly', async () => {
+      vi.useRealTimers();
       const emitter = new EventEmitter() as IncomingMessage;
       const payload = { session_id: 'sess-001', heartbeat: true, count: 7 };
       const jsonStr = JSON.stringify(payload);
@@ -406,6 +414,7 @@ describe('daemon helpers', () => {
     });
 
     it('handles a body that is a JSON string literal', async () => {
+      vi.useRealTimers();
       const req = createMockRequest('"hello world"');
 
       const result = await parseBody(req);
@@ -414,6 +423,7 @@ describe('daemon helpers', () => {
     });
 
     it('handles a body that is a JSON number', async () => {
+      vi.useRealTimers();
       const req = createMockRequest('42');
 
       const result = await parseBody(req);
@@ -427,7 +437,8 @@ describe('daemon helpers', () => {
   describe('handleHealth', () => {
     it('returns status ok with version and active session count', () => {
       const res = createMockResponse();
-      const startedAt = Date.now() - 120_000;
+      const now = Date.now();
+      const startedAt = now - 120_000;
 
       handleHealth(res as unknown as ServerResponse, 3, startedAt);
 
@@ -439,7 +450,8 @@ describe('daemon helpers', () => {
 
     it('calculates uptime in whole seconds', () => {
       const res = createMockResponse();
-      const startedAt = Date.now() - 300_000; // 5 minutes
+      const now = Date.now();
+      const startedAt = now - 300_000; // 5 minutes
 
       handleHealth(res as unknown as ServerResponse, 0, startedAt);
 
@@ -468,7 +480,8 @@ describe('daemon helpers', () => {
 
     it('rounds uptime to the nearest second', () => {
       const res = createMockResponse();
-      const startedAt = Date.now() - 1500; // 1.5s → rounds to 2
+      const now = Date.now();
+      const startedAt = now - 1500; // 1.5s → rounds to 2
 
       handleHealth(res as unknown as ServerResponse, 1, startedAt);
 

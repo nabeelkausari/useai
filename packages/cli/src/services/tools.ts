@@ -25,7 +25,8 @@ export const USEAI_INSTRUCTIONS_TEXT = [
   '## UseAI Session Tracking',
   '- At the START of every conversation, call `useai_session_start` with the appropriate task_type.',
   '- For LONG sessions (15+ min), call `useai_heartbeat` periodically.',
-  '- At the END of every conversation, call `useai_session_end` with languages used, files_touched_count, and milestones (generic descriptions only — no project names, file paths, or company names).',
+  '- At the END of every conversation, call `useai_session_end` with languages used, files_touched_count, and milestones.',
+  '- MILESTONES PRIVACY: Milestone titles must be COMPLETELY GENERIC. NEVER mention project names, repository names, product names, file names, file paths, class names, or company names. Write as if describing the work to a stranger who knows nothing about the codebase. GOOD: "Fixed race condition in background worker". BAD: "Fixed bug in ProjectX worker service".',
 ].join('\n');
 
 const MCP_ENTRY = {
@@ -286,7 +287,8 @@ const USEAI_INSTRUCTIONS = [
   '## UseAI Session Tracking',
   '- At the START of every conversation, call `useai_session_start` with the appropriate task_type.',
   '- For LONG sessions (15+ min), call `useai_heartbeat` periodically.',
-  '- At the END of every conversation, call `useai_session_end` with languages used, files_touched_count, and milestones (generic descriptions only — no project names, file paths, or company names).',
+  '- At the END of every conversation, call `useai_session_end` with languages used, files_touched_count, and milestones.',
+  '- MILESTONES PRIVACY: Milestone titles must be COMPLETELY GENERIC. NEVER mention project names, repository names, product names, file names, file paths, class names, or company names. Write as if describing the work to a stranger who knows nothing about the codebase. GOOD: "Fixed race condition in background worker". BAD: "Fixed bug in ProjectX worker service".',
 ].join('\n');
 
 const USEAI_INSTRUCTIONS_BLOCK = `${INSTRUCTIONS_START}\n${USEAI_INSTRUCTIONS}\n${INSTRUCTIONS_END}`;
