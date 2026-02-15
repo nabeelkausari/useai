@@ -1,0 +1,32 @@
+{
+  "name": "@devness/useai-cli",
+  "version": "0.3.0",
+  "description": "CLI tool for useai.dev — stats, sync, publish your AI development workflow",
+  "author": "nabeelkausari",
+  "license": "MIT",
+  "type": "module",
+  "bin": { "useai": "./dist/index.js" },
+  "main": "./dist/index.js",
+  "files": ["dist", "README.md", "LICENSE"],
+  "scripts": {
+    "build": "tsc",
+    "dev": "tsc --watch",
+    "bundle": "tsup src/index.ts --format esm --target node18 --dts --no-splitting",
+    "prepublishOnly": "pnpm run bundle",
+    "typecheck": "tsc --noEmit",
+    "clean": "rm -rf dist"
+  },
+  "dependencies": {
+    "@useai/shared": "workspace:*",
+    "commander": "^12.1.0",
+    "chalk": "^5.4.1"
+  },
+  "devDependencies": {
+    "@types/node": "^22.13.4",
+    "tsup": "^8.0.0",
+    "typescript": "^5.7.3"
+  },
+  "repository": { "type": "git", "url": "https://github.com/nabeelkausari/useai" },
+  "homepage": "https://useai.dev",
+  "engines": { "node": ">=18" }
+}

@@ -1,51 +1,35 @@
 {
-  "name": "@devness/useai",
+  "name": "useai",
   "version": "0.2.0",
-  "description": "Track your AI-assisted development workflow. MCP server that records usage metrics across all your AI tools.",
-  "keywords": [
-    "mcp",
-    "ai",
-    "developer-tools",
-    "cursor",
-    "claude-code",
-    "windsurf",
-    "copilot",
-    "ai-coding",
-    "leaderboard",
-    "workflow",
-    "model-context-protocol"
-  ],
+  "private": true,
+  "description": "useai.dev — Track your AI-assisted development workflow",
   "author": "nabeelkausari",
   "license": "MIT",
   "type": "module",
-  "bin": {
-    "useai": "./dist/index.js"
-  },
-  "main": "./dist/index.js",
-  "types": "./dist/index.d.ts",
-  "files": [
-    "dist",
-    "README.md",
-    "LICENSE"
-  ],
   "scripts": {
-    "build": "tsc",
-    "dev": "tsc --watch",
-    "start": "node dist/index.js"
-  },
-  "dependencies": {
-    "@modelcontextprotocol/sdk": "^1.12.1",
-    "zod": "^3.24.2"
+    "build": "turbo build",
+    "dev": "turbo dev",
+    "dev:api": "turbo dev --filter=@useai/api",
+    "dev:web": "turbo dev --filter=@useai/web",
+    "dev:admin": "turbo dev --filter=@useai/admin",
+    "dev:mcp": "turbo dev --filter=@devness/useai",
+    "dev:cli": "turbo dev --filter=@devness/useai-cli",
+    "lint": "turbo lint",
+    "typecheck": "turbo typecheck",
+    "test": "turbo test",
+    "clean": "turbo clean && rm -rf node_modules",
+    "format": "prettier --write \"**/*.{ts,tsx,json,md}\"",
+    "format:check": "prettier --check \"**/*.{ts,tsx,json,md}\"",
+    "db:generate": "pnpm --filter @useai/api run db:generate",
+    "db:migrate": "pnpm --filter @useai/api run db:migrate",
+    "db:studio": "pnpm --filter @useai/api run db:studio"
   },
   "devDependencies": {
-    "@types/node": "^22.13.4",
+    "prettier": "^3.2.5",
+    "turbo": "^2.3.0",
     "typescript": "^5.7.3"
   },
-  "repository": {
-    "type": "git",
-    "url": "https://github.com/nabeelkausari/useai"
-  },
-  "homepage": "https://useai.dev",
+  "packageManager": "pnpm@9.15.4",
   "engines": {
     "node": ">=18"
   }

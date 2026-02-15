@@ -1,0 +1,34 @@
+{
+  "name": "@useai/worker",
+  "version": "0.2.0",
+  "private": true,
+  "description": "useai.dev BullMQ render worker",
+  "type": "commonjs",
+  "main": "./dist/main.js",
+  "scripts": {
+    "build": "nest build",
+    "dev": "nest start --watch",
+    "start": "node dist/main.js",
+    "typecheck": "tsc --noEmit",
+    "clean": "rm -rf dist"
+  },
+  "dependencies": {
+    "@nestjs/common": "^11.0.0",
+    "@nestjs/core": "^11.0.0",
+    "@nestjs/config": "^4.0.0",
+    "@nestjs/bullmq": "^11.0.0",
+    "@useai/shared": "workspace:*",
+    "bullmq": "^5.34.0",
+    "ioredis": "^5.6.0",
+    "reflect-metadata": "^0.2.2",
+    "rxjs": "^7.8.1",
+    "satori": "^0.12.0",
+    "sharp": "^0.33.0"
+  },
+  "devDependencies": {
+    "@nestjs/cli": "^11.0.0",
+    "@types/node": "^22.13.4",
+    "@types/react": "^19.0.0",
+    "typescript": "^5.7.3"
+  }
+}
