@@ -55,7 +55,7 @@ function writeJsonFile(path: string, data: Record<string, unknown>): void {
 function isConfiguredStandard(configPath: string): boolean {
   const config = readJsonFile(configPath);
   const servers = config['mcpServers'] as Record<string, unknown> | undefined;
-  return !!servers?.['UseAI'];
+  return !!servers?.['UseAI'] || !!servers?.['useai'];
 }
 
 function installStandard(configPath: string): void {
@@ -85,7 +85,7 @@ function removeStandard(configPath: string): void {
 function isConfiguredVscode(configPath: string): boolean {
   const config = readJsonFile(configPath);
   const servers = config['servers'] as Record<string, unknown> | undefined;
-  return !!servers?.['UseAI'];
+  return !!servers?.['UseAI'] || !!servers?.['useai'];
 }
 
 function installVscode(configPath: string): void {
@@ -115,7 +115,7 @@ function removeVscode(configPath: string): void {
 function isConfiguredZed(configPath: string): boolean {
   const config = readJsonFile(configPath);
   const servers = config['context_servers'] as Record<string, unknown> | undefined;
-  return !!servers?.['UseAI'];
+  return !!servers?.['UseAI'] || !!servers?.['useai'];
 }
 
 function installZed(configPath: string): void {
@@ -164,7 +164,7 @@ function writeTomlFile(path: string, data: Record<string, unknown>): void {
 function isConfiguredToml(configPath: string): boolean {
   const config = readTomlFile(configPath);
   const servers = config['mcp_servers'] as Record<string, unknown> | undefined;
-  return !!servers?.['UseAI'];
+  return !!servers?.['UseAI'] || !!servers?.['useai'];
 }
 
 function installToml(configPath: string): void {
@@ -210,7 +210,7 @@ function writeYamlFile(path: string, data: Record<string, unknown>): void {
 function isConfiguredYaml(configPath: string): boolean {
   const config = readYamlFile(configPath);
   const extensions = config['extensions'] as Record<string, unknown> | undefined;
-  return !!extensions?.['UseAI'];
+  return !!extensions?.['UseAI'] || !!extensions?.['useai'];
 }
 
 function installYaml(configPath: string): void {
