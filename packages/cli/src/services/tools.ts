@@ -38,7 +38,7 @@ import { DAEMON_MCP_URL } from '@useai/shared';
 
 export const MCP_HTTP_URL = DAEMON_MCP_URL;
 
-const MCP_HTTP_ENTRY = { url: MCP_HTTP_URL };
+const MCP_HTTP_ENTRY = { type: 'http', url: MCP_HTTP_URL };
 
 const home = homedir();
 
