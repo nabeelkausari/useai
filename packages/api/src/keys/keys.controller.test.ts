@@ -51,7 +51,9 @@ describe('KeysController - POST /api/keys/register', () => {
   });
 
   afterEach(async () => {
-    await app.close();
+    if (app) {
+      await app.close();
+    }
   });
 
   describe('successful registration', () => {

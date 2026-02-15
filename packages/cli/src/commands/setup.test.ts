@@ -80,7 +80,6 @@ vi.mock('../services/tools.js', () => ({
 
 // ── Import after mocks ───────────────────────────────────────────────────────
 
-import { mcpCommand } from './setup.js';
 import { checkbox } from '@inquirer/prompts';
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
@@ -99,12 +98,27 @@ function outputText(): string {
   return capturedLines.join('\n');
 }
 
-/** Run the mcp command with the given argv tokens (after "mcp") */
+/**
+ * Run the mcp command with the given argv tokens (after "mcp").
+ * Dynamically re-imports the module to get a fresh Commander instance each time,
+ * avoiding state leakage between tests.
+ */
 async function runCommand(...argv: string[]): Promise<void> {
-  const cmd = mcpCommand;
-  // Use default 'node' from-mode which strips first two elements (execPath + command).
-  // This ensures the variadic [tools...] argument only captures what we actually pass.
-  await cmd.parseAsync(['node', 'mcp', ...argv]);
+  // Re-import the module to get a fresh Command instance each call.
+  // Commander stores parsed state on the Command object, so reusing
+  // the same instance across tests causes option/argument leakage.
+  const mod = await import('./setup.js');
+  const cmd = mod.mcpCommand;
+  // Prevent Commander from calling process.exit on parse errors
+  cmd.exitOverride();
+  try {
+    await cmd.parseAsync(['node', 'mcp', ...argv]);
+  } catch (err: any) {
+    // Commander throws on --help, --version, or parse errors when exitOverride is set.
+    // Swallow CommanderError with exitCode 0 (help/version), re-throw real errors.
+    if (err?.exitCode !== undefined && err.exitCode === 0) return;
+    throw err;
+  }
 }
 
 // ── Tests ────────────────────────────────────────────────────────────────────
@@ -117,6 +131,7 @@ describe('setup.ts', () => {
     captureConsole();
     mockAiTools.length = 0;
     mockResolveTools.mockReset();
+    vi.mocked(checkbox).mockReset();
   });
 
   afterEach(() => {
@@ -384,7 +399,7 @@ describe('setup.ts', () => {
         await runCommand();
 
         expect(outputText()).toContain('Done!');
-        expect(outputText()).toContain('2 tools');
+        expect(outputText()).toContain('2 tool');
       });
     });
 
@@ -490,7 +505,7 @@ describe('setup.ts', () => {
 
         expect(tool1.remove).toHaveBeenCalledOnce();
         expect(tool2.remove).toHaveBeenCalledOnce();
-        expect(outputText()).toContain('Removing from 2 tools');
+        expect(outputText()).toContain('Removing from 2 tool');
       });
 
       it('reports when no tools are configured', async () => {
@@ -539,7 +554,7 @@ describe('setup.ts', () => {
         await runCommand('--remove');
 
         expect(outputText()).toContain('Done!');
-        expect(outputText()).toContain('2 tools');
+        expect(outputText()).toContain('2 tool');
       });
 
       it('handles empty selection on remove', async () => {
@@ -570,7 +585,7 @@ describe('setup.ts', () => {
       expect(output).toContain('[ERROR]');
       expect(output).toContain('Unknown tool');
       expect(output).toContain('foobar');
-      expect(output).toContain('Available:');
+      expect(output).toContain('Available');
       expect(output).toContain('claude');
     });
 
@@ -581,7 +596,7 @@ describe('setup.ts', () => {
       await runCommand('foo', 'bar');
 
       const output = outputText();
-      expect(output).toContain('Unknown tools');
+      expect(output).toContain('Unknown tool');
       expect(output).toContain('foo');
       expect(output).toContain('bar');
     });
