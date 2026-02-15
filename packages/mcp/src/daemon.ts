@@ -18,10 +18,18 @@ import {
   readJson,
   writeJson,
   signHash,
+  normalizeMcpClientName,
 } from '@useai/shared';
 import type { SessionSeal } from '@useai/shared';
 import { SessionState } from './session-state.js';
 import { registerTools } from './register-tools.js';
+import { getDashboardHtml } from './dashboard/html.js';
+import {
+  handleLocalStats,
+  handleLocalMilestones,
+  handleLocalConfig,
+  handleLocalSync,
+} from './dashboard/local-api.js';
 const IDLE_TIMEOUT_MS = 30 * 60 * 1000; // 30 minutes
 
 // ── Types ──────────────────────────────────────────────────────────────────────
@@ -196,7 +204,36 @@ export async function startDaemon(port?: number): Promise<void> {
       return;
     }
 
-    // Only /mcp is routed
+    // Dashboard
+    if ((url.pathname === '/' || url.pathname === '/dashboard') && req.method === 'GET') {
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+      res.end(getDashboardHtml());
+      return;
+    }
+
+    // Local API
+    if (url.pathname.startsWith('/api/local/') && req.method === 'GET') {
+      if (url.pathname === '/api/local/stats') { handleLocalStats(req, res); return; }
+      if (url.pathname === '/api/local/milestones') { handleLocalMilestones(req, res); return; }
+      if (url.pathname === '/api/local/config') { handleLocalConfig(req, res); return; }
+    }
+    if (url.pathname === '/api/local/sync' && req.method === 'POST') {
+      await handleLocalSync(req, res);
+      return;
+    }
+
+    // CORS preflight
+    if (url.pathname.startsWith('/api/local/') && req.method === 'OPTIONS') {
+      res.writeHead(204, {
+        'Access-Control-Allow-Origin': '*',
+        'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+        'Access-Control-Allow-Headers': 'Content-Type',
+      });
+      res.end();
+      return;
+    }
+
+    // Only /mcp is routed beyond here
     if (url.pathname !== '/mcp') {
       res.writeHead(404, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ error: 'Not found' }));
@@ -237,6 +274,12 @@ export async function startDaemon(port?: number): Promise<void> {
           const transport = new StreamableHTTPServerTransport({
             sessionIdGenerator: () => randomUUID(),
             onsessioninitialized: (newSid: string) => {
+              // Detect client from MCP initialize handshake
+              const clientInfo = mcpServer.server.getClientVersion();
+              if (clientInfo?.name) {
+                sessionState.setClient(normalizeMcpClientName(clientInfo.name));
+              }
+
               const idleTimer = setTimeout(async () => {
                 await cleanupSession(newSid);
               }, IDLE_TIMEOUT_MS);
