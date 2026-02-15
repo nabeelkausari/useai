@@ -171,6 +171,12 @@ export function getDashboardHtml(): string {
     color: var(--muted);
     font-family: 'SF Mono', 'Fira Code', monospace;
   }
+  .milestone-duration {
+    font-size: 0.7rem;
+    color: var(--muted);
+    font-family: 'SF Mono', 'Fira Code', monospace;
+    white-space: nowrap;
+  }
   .milestone-date {
     font-size: 0.72rem;
     color: var(--muted);
@@ -319,6 +325,14 @@ export function getDashboardHtml(): string {
     return d.innerHTML;
   }
 
+  function fmtDuration(mins) {
+    if (!mins || mins <= 0) return '';
+    if (mins < 60) return mins + 'm';
+    var h = Math.floor(mins / 60);
+    var m = mins % 60;
+    return m > 0 ? h + 'h ' + m + 'm' : h + 'h';
+  }
+
   function renderMilestones(milestones) {
     var section = document.getElementById('milestones-section');
     var list = document.getElementById('milestones-list');
@@ -331,11 +345,13 @@ export function getDashboardHtml(): string {
     var recent = milestones.slice(-20).reverse();
     list.innerHTML = recent.map(function(m) {
       var date = m.created_at ? m.created_at.slice(0, 10) : '';
+      var dur = fmtDuration(m.duration_minutes);
       return '<div class="milestone-item">' +
         '<div class="milestone-title">' + escapeHtml(m.title) + '</div>' +
         '<div class="milestone-meta">' +
           '<span class="' + badgeClass(m.category) + '">' + escapeHtml(m.category) + '</span>' +
           (m.complexity ? '<span class="complexity">' + escapeHtml(m.complexity) + '</span>' : '') +
+          (dur ? '<span class="milestone-duration">' + dur + '</span>' : '') +
           '<span class="milestone-date">' + escapeHtml(date) + '</span>' +
         '</div>' +
       '</div>';

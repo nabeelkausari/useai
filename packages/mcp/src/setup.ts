@@ -8,6 +8,8 @@ import {
   removeAutostart,
   isAutostartInstalled,
   detectPlatform,
+  installClaudeCodeHooks,
+  removeClaudeCodeHooks,
 } from '@useai/shared';
 import { AI_TOOLS, MCP_HTTP_URL, USEAI_INSTRUCTIONS_TEXT, resolveTools, type AiTool } from './tools.js';
 
@@ -133,6 +135,16 @@ async function daemonInstallFlow(tools: AiTool[], explicit: boolean): Promise<vo
     } catch (e) {
       console.log(err(`✗ ${tool.name.padEnd(18)} — ${(e as Error).message}`));
     }
+  }
+
+  // 4. Install Claude Code hooks (Stop + SessionEnd)
+  try {
+    const hooksInstalled = installClaudeCodeHooks();
+    if (hooksInstalled) {
+      console.log(ok('✓ Claude Code hooks installed (Stop + SessionEnd)'));
+    }
+  } catch {
+    console.log(chalk.yellow('  ⚠ Could not install Claude Code hooks'));
   }
 
   showManualHints(targetTools);
@@ -311,7 +323,13 @@ async function fullRemoveFlow(tools: AiTool[], autoYes: boolean, explicit: boole
     }
   }
 
-  // 2. Stop daemon
+  // 2. Remove Claude Code hooks
+  try {
+    removeClaudeCodeHooks();
+    console.log(ok('✓ Claude Code hooks removed'));
+  } catch { /* ignore */ }
+
+  // 3. Stop daemon
   console.log();
   try {
     await killDaemon();
@@ -320,7 +338,7 @@ async function fullRemoveFlow(tools: AiTool[], autoYes: boolean, explicit: boole
     console.log(dim('Daemon was not running'));
   }
 
-  // 3. Remove autostart
+  // 4. Remove autostart
   if (isAutostartInstalled()) {
     try {
       removeAutostart();

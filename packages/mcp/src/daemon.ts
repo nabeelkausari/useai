@@ -1,6 +1,6 @@
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
-import { createHash, randomUUID } from 'node:crypto';
-import { existsSync, renameSync, writeFileSync, unlinkSync } from 'node:fs';
+import { createHash, randomUUID, type KeyObject } from 'node:crypto';
+import { existsSync, readdirSync, readFileSync, appendFileSync, renameSync, writeFileSync, unlinkSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
@@ -14,13 +14,17 @@ import {
   SESSIONS_FILE,
   DAEMON_PID_FILE,
   DAEMON_PORT,
+  KEYSTORE_FILE,
   ensureDir,
   readJson,
   writeJson,
   signHash,
+  buildChainRecord,
+  decryptKeystore,
+  generateKeystore,
   normalizeMcpClientName,
 } from '@useai/shared';
-import type { SessionSeal } from '@useai/shared';
+import type { SessionSeal, ChainRecord, Keystore } from '@useai/shared';
 import { SessionState } from './session-state.js';
 import { registerTools } from './register-tools.js';
 import { getDashboardHtml } from './dashboard/html.js';
@@ -44,6 +48,145 @@ interface ActiveSession {
 // ── Session Store ──────────────────────────────────────────────────────────────
 
 const sessions = new Map<string, ActiveSession>();
+
+// Daemon-level signing key for orphan sealing
+let daemonSigningKey: KeyObject | null = null;
+
+// ── Orphan Recovery ─────────────────────────────────────────────────────────────
+
+const ORPHAN_SWEEP_INTERVAL_MS = 15 * 60 * 1000; // 15 minutes
+
+/** Get the set of UseAI session IDs that are currently active in memory. */
+function getActiveUseaiSessionIds(): Set<string> {
+  const ids = new Set<string>();
+  for (const [, active] of sessions) {
+    ids.add(active.session.sessionId);
+  }
+  return ids;
+}
+
+/** Seal a single orphaned chain file: append session_end + session_seal, move to sealed/. */
+function sealOrphanFile(sessionId: string): void {
+  const filePath = join(ACTIVE_DIR, `${sessionId}.jsonl`);
+  if (!existsSync(filePath)) return;
+
+  try {
+    const content = readFileSync(filePath, 'utf-8').trim();
+    if (!content) return;
+
+    const lines = content.split('\n').filter(Boolean);
+    if (lines.length === 0) return;
+
+    const firstRecord = JSON.parse(lines[0]!) as ChainRecord;
+    const lastRecord = JSON.parse(lines[lines.length - 1]!) as ChainRecord;
+
+    // Already has session_end or session_seal — just move to sealed/
+    if (lastRecord.type === 'session_end' || lastRecord.type === 'session_seal') {
+      try { renameSync(filePath, join(SEALED_DIR, `${sessionId}.jsonl`)); } catch { /* ignore */ }
+      return;
+    }
+
+    // Extract metadata from first record (session_start)
+    const startData = firstRecord.data;
+    const client = (startData['client'] as string) ?? 'unknown';
+    const taskType = (startData['task_type'] as string) ?? 'coding';
+    const startTime = firstRecord.timestamp;
+
+    // Count heartbeats
+    let heartbeatCount = 0;
+    for (const line of lines) {
+      try {
+        if ((JSON.parse(line) as ChainRecord).type === 'heartbeat') heartbeatCount++;
+      } catch { /* ignore */ }
+    }
+
+    const chainTip = lastRecord.hash;
+    const duration = Math.round((Date.now() - new Date(startTime).getTime()) / 1000);
+    const now = new Date().toISOString();
+
+    // Append session_end
+    const endRecord = buildChainRecord('session_end', sessionId, {
+      duration_seconds: duration,
+      task_type: taskType,
+      languages: [],
+      files_touched: 0,
+      heartbeat_count: heartbeatCount,
+      auto_sealed: true,
+    }, chainTip, daemonSigningKey);
+    appendFileSync(filePath, JSON.stringify(endRecord) + '\n');
+
+    // Append session_seal
+    const sealData = JSON.stringify({
+      session_id: sessionId,
+      client,
+      task_type: taskType,
+      languages: [],
+      files_touched: 0,
+      started_at: startTime,
+      ended_at: now,
+      duration_seconds: duration,
+      heartbeat_count: heartbeatCount,
+      record_count: lines.length + 2,
+      chain_end_hash: endRecord.hash,
+    });
+    const sealSignature = signHash(
+      createHash('sha256').update(sealData).digest('hex'),
+      daemonSigningKey,
+    );
+    appendFileSync(filePath, JSON.stringify(
+      buildChainRecord('session_seal', sessionId, {
+        seal: sealData,
+        seal_signature: sealSignature,
+        auto_sealed: true,
+      }, endRecord.hash, daemonSigningKey),
+    ) + '\n');
+
+    // Move to sealed/
+    try { renameSync(filePath, join(SEALED_DIR, `${sessionId}.jsonl`)); } catch { /* ignore */ }
+
+    // Append seal to sessions index
+    const seal: SessionSeal = {
+      session_id: sessionId,
+      client,
+      task_type: taskType,
+      languages: [],
+      files_touched: 0,
+      started_at: startTime,
+      ended_at: now,
+      duration_seconds: duration,
+      heartbeat_count: heartbeatCount,
+      record_count: lines.length + 2,
+      chain_start_hash: firstRecord.prev_hash,
+      chain_end_hash: endRecord.hash,
+      seal_signature: sealSignature,
+    };
+    const allSessions = readJson<SessionSeal[]>(SESSIONS_FILE, []);
+    allSessions.push(seal);
+    writeJson(SESSIONS_FILE, allSessions);
+  } catch { /* skip individual file errors */ }
+}
+
+/** Scan active/ for orphaned chain files and seal them. */
+function sealOrphanedSessions(): void {
+  if (!existsSync(ACTIVE_DIR)) return;
+
+  const activeIds = getActiveUseaiSessionIds();
+  let sealed = 0;
+
+  try {
+    const files = readdirSync(ACTIVE_DIR).filter((f) => f.endsWith('.jsonl'));
+    for (const file of files) {
+      const sessionId = file.replace('.jsonl', '');
+      if (activeIds.has(sessionId)) continue;
+      sealOrphanFile(sessionId);
+      sealed++;
+    }
+  } catch { /* ignore readdir errors */ }
+
+  if (sealed > 0) {
+    console.log(`Sealed ${sealed} orphaned session${sealed === 1 ? '' : 's'}`);
+  }
+}
 
 // ── Auto-seal ──────────────────────────────────────────────────────────────────
 
@@ -195,6 +338,26 @@ export async function startDaemon(port?: number): Promise<void> {
 
   ensureDir();
 
+  // Initialize daemon-level signing key for orphan sealing
+  try {
+    if (existsSync(KEYSTORE_FILE)) {
+      const ks = readJson<Keystore | null>(KEYSTORE_FILE, null);
+      if (ks) daemonSigningKey = decryptKeystore(ks);
+    }
+    if (!daemonSigningKey) {
+      const result = generateKeystore();
+      writeJson(KEYSTORE_FILE, result.keystore);
+      daemonSigningKey = result.signingKey;
+    }
+  } catch { /* signing not available for orphan sealing */ }
+
+  // Seal any orphaned sessions left from a previous daemon crash/restart
+  sealOrphanedSessions();
+
+  // Periodic orphan sweep (every 15 minutes)
+  const sweepInterval = setInterval(sealOrphanedSessions, ORPHAN_SWEEP_INTERVAL_MS);
+  sweepInterval.unref();
+
   const server = createServer(async (req: IncomingMessage, res: ServerResponse) => {
     const url = new URL(req.url!, `http://${req.headers.host}`);
 
@@ -222,8 +385,22 @@ export async function startDaemon(port?: number): Promise<void> {
       return;
     }
 
+    // Seal all active sessions (called by Claude Code SessionEnd hook)
+    if (url.pathname === '/api/seal-active' && req.method === 'POST') {
+      const sids = [...sessions.keys()];
+      for (const sid of sids) {
+        await cleanupSession(sid);
+      }
+      res.writeHead(200, {
+        'Content-Type': 'application/json',
+        'Access-Control-Allow-Origin': '*',
+      });
+      res.end(JSON.stringify({ sealed: sids.length }));
+      return;
+    }
+
     // CORS preflight
-    if (url.pathname.startsWith('/api/local/') && req.method === 'OPTIONS') {
+    if ((url.pathname.startsWith('/api/local/') || url.pathname === '/api/seal-active') && req.method === 'OPTIONS') {
       res.writeHead(204, {
         'Access-Control-Allow-Origin': '*',
         'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',

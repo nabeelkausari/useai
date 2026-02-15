@@ -23,35 +23,41 @@ vi.mock('@useai/shared', () => ({
   removeAutostart: vi.fn(),
   isAutostartInstalled: vi.fn(),
   detectPlatform: vi.fn(),
+  installClaudeCodeHooks: vi.fn(),
+  removeClaudeCodeHooks: vi.fn(),
 }));
 
-const mockToolA = {
-  id: 'claude',
-  name: 'Claude Code',
-  supportsUrl: true,
-  detect: vi.fn(),
-  isConfigured: vi.fn(),
-  getConfigPath: vi.fn().mockReturnValue('/home/user/.config/claude/config.json'),
-  getManualHint: vi.fn().mockReturnValue(null),
-  install: vi.fn(),
-  installHttp: vi.fn(),
-  remove: vi.fn(),
-};
-
-const mockToolB = {
-  id: 'cursor',
-  name: 'Cursor',
-  supportsUrl: false,
-  detect: vi.fn(),
-  isConfigured: vi.fn(),
-  getConfigPath: vi.fn().mockReturnValue('/home/user/.config/cursor/config.json'),
-  getManualHint: vi.fn().mockReturnValue(null),
-  install: vi.fn(),
-  installHttp: vi.fn(),
-  remove: vi.fn(),
-};
-
-const allMockTools = [mockToolA, mockToolB];
+const { mockToolA, mockToolB, allMockTools } = vi.hoisted(() => {
+  const _vi = { fn: () => Object.assign((() => {}) as any, { mockReturnValue: (v: any) => Object.assign((() => v) as any, { mockReturnValue: (v2: any) => (() => v2) }) }) };
+  return {
+    mockToolA: {
+      id: 'claude',
+      name: 'Claude Code',
+      supportsUrl: true,
+      detect: vi.fn(),
+      isConfigured: vi.fn(),
+      getConfigPath: vi.fn().mockReturnValue('/home/user/.config/claude/config.json'),
+      getManualHint: vi.fn().mockReturnValue(null),
+      install: vi.fn(),
+      installHttp: vi.fn(),
+      remove: vi.fn(),
+    },
+    mockToolB: {
+      id: 'cursor',
+      name: 'Cursor',
+      supportsUrl: false,
+      detect: vi.fn(),
+      isConfigured: vi.fn(),
+      getConfigPath: vi.fn().mockReturnValue('/home/user/.config/cursor/config.json'),
+      getManualHint: vi.fn().mockReturnValue(null),
+      install: vi.fn(),
+      installHttp: vi.fn(),
+      remove: vi.fn(),
+    },
+    allMockTools: [] as any[],
+  };
+});
+allMockTools.push(mockToolA, mockToolB);
 
 vi.mock('./tools.js', () => ({
   AI_TOOLS: allMockTools,
