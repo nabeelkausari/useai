@@ -212,6 +212,14 @@ export async function startDaemon(port?: number): Promise<void> {
           // Existing session
           resetIdleTimer(sid);
           await sessions.get(sid)!.transport.handleRequest(req, res, body);
+        } else if (sid && !sessions.has(sid)) {
+          // Stale/unknown session ID — return 404 per MCP spec so client re-initializes
+          res.writeHead(404, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({
+            jsonrpc: '2.0',
+            error: { code: -32000, message: 'Session not found' },
+            id: null,
+          }));
         } else if (!sid && isInitializeRequest(body)) {
           // New session
           const sessionState = new SessionState();
@@ -266,8 +274,8 @@ export async function startDaemon(port?: number): Promise<void> {
         // SSE stream for server-initiated messages
         const sid = req.headers['mcp-session-id'] as string | undefined;
         if (!sid || !sessions.has(sid)) {
-          res.writeHead(400, { 'Content-Type': 'application/json' });
-          res.end(JSON.stringify({ error: 'Invalid or missing session ID' }));
+          res.writeHead(sid ? 404 : 400, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: sid ? 'Session not found' : 'Missing session ID' }));
           return;
         }
         resetIdleTimer(sid);
@@ -276,8 +284,8 @@ export async function startDaemon(port?: number): Promise<void> {
         // Explicit session close
         const sid = req.headers['mcp-session-id'] as string | undefined;
         if (!sid || !sessions.has(sid)) {
-          res.writeHead(400, { 'Content-Type': 'application/json' });
-          res.end(JSON.stringify({ error: 'Invalid or missing session ID' }));
+          res.writeHead(sid ? 404 : 400, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: sid ? 'Session not found' : 'Missing session ID' }));
           return;
         }
         await sessions.get(sid)!.transport.handleRequest(req, res);
