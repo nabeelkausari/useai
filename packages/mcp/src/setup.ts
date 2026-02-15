@@ -105,14 +105,20 @@ async function installFlow(tools: AiTool[], autoYes: boolean, explicit: boolean)
   if (autoYes) {
     toInstall = unconfigured;
   } else {
-    const selected = await checkbox({
-      message: 'Select tools to configure:',
-      choices: unconfigured.map((t) => ({
-        name: t.name,
-        value: t.id,
-        checked: true,
-      })),
-    });
+    let selected: string[];
+    try {
+      selected = await checkbox({
+        message: 'Select tools to configure:',
+        choices: unconfigured.map((t) => ({
+          name: t.name,
+          value: t.id,
+          checked: true,
+        })),
+      });
+    } catch {
+      console.log('\n');
+      return;
+    }
     toInstall = unconfigured.filter((t) => selected.includes(t.id));
   }
 
@@ -178,14 +184,20 @@ async function removeFlow(tools: AiTool[], autoYes: boolean, explicit: boolean):
   if (autoYes) {
     toRemove = configured;
   } else {
-    const selected = await checkbox({
-      message: 'Select tools to remove UseAI from:',
-      choices: configured.map((t) => ({
-        name: t.name,
-        value: t.id,
-        checked: true,
-      })),
-    });
+    let selected: string[];
+    try {
+      selected = await checkbox({
+        message: 'Select tools to remove UseAI from:',
+        choices: configured.map((t) => ({
+          name: t.name,
+          value: t.id,
+          checked: true,
+        })),
+      });
+    } catch {
+      console.log('\n');
+      return;
+    }
     toRemove = configured.filter((t) => selected.includes(t.id));
   }
 
