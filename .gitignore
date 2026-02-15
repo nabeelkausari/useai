@@ -9,3 +9,8 @@ dist/
 .coverit/
 *.log
 *.tsbuildinfo
+
+# coverit
+test-results/
+playwright-report/
+.pytest_cache/
