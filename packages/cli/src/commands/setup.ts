@@ -37,7 +37,31 @@ function showStatus(tools: AiTool[]): void {
   console.log();
 }
 
-async function installFlow(tools: AiTool[], autoYes: boolean): Promise<void> {
+async function installFlow(tools: AiTool[], autoYes: boolean, explicit: boolean): Promise<void> {
+  // When tools are explicitly named, configure them directly (skip scan/prompt)
+  if (explicit) {
+    const toInstall = tools.filter((t) => !t.isConfigured());
+    const alreadyDone = tools.filter((t) => t.isConfigured());
+
+    for (const tool of alreadyDone) {
+      console.log(info(`${tool.name} is already configured.`));
+    }
+
+    if (toInstall.length === 0) return;
+
+    console.log();
+    for (const tool of toInstall) {
+      try {
+        tool.install();
+        console.log(success(`✓ ${tool.name.padEnd(18)} → ${chalk.dim(shortenPath(tool.getConfigPath()))}`));
+      } catch (err) {
+        console.log(error(`✗ ${tool.name.padEnd(18)} — ${(err as Error).message}`));
+      }
+    }
+    console.log();
+    return;
+  }
+
   console.log(info('Scanning for AI tools...\n'));
 
   const detected = tools.filter((t) => t.detect());
@@ -98,7 +122,35 @@ async function installFlow(tools: AiTool[], autoYes: boolean): Promise<void> {
   console.log(`\n  Done! useai MCP server configured in ${chalk.bold(String(toInstall.length))} tool${toInstall.length === 1 ? '' : 's'}.\n`);
 }
 
-async function removeFlow(tools: AiTool[], autoYes: boolean): Promise<void> {
+async function removeFlow(tools: AiTool[], autoYes: boolean, explicit: boolean): Promise<void> {
+  // When tools are explicitly named, remove directly (skip prompt)
+  if (explicit) {
+    const toRemove = tools.filter((t) => {
+      try { return t.isConfigured(); } catch { return false; }
+    });
+    const notConfigured = tools.filter((t) => {
+      try { return !t.isConfigured(); } catch { return true; }
+    });
+
+    for (const tool of notConfigured) {
+      console.log(info(`${tool.name} is not configured — skipping.`));
+    }
+
+    if (toRemove.length === 0) return;
+
+    console.log();
+    for (const tool of toRemove) {
+      try {
+        tool.remove();
+        console.log(success(`✓ Removed from ${tool.name}`));
+      } catch (err) {
+        console.log(error(`✗ ${tool.name} — ${(err as Error).message}`));
+      }
+    }
+    console.log();
+    return;
+  }
+
   const configured = tools.filter((t) => {
     try {
       return t.isConfigured();
@@ -148,21 +200,31 @@ async function removeFlow(tools: AiTool[], autoYes: boolean): Promise<void> {
   console.log(`\n  Done! useai removed from ${chalk.bold(String(toRemove.length))} tool${toRemove.length === 1 ? '' : 's'}.\n`);
 }
 
-const mcpCommand = new Command('mcp')
-  .description('Auto-detect AI tools and configure useai MCP server')
+export const mcpCommand = new Command('mcp')
+  .description('Configure useai MCP server in your AI tools')
+  .argument('[tools...]', 'Specific tool names (e.g. codex cursor vscode)')
   .option('--remove', 'Remove useai from configured tools')
   .option('--status', 'Show configuration status without modifying')
   .option('-y, --yes', 'Skip confirmation, auto-select all detected tools')
-  .action(async (opts: { remove?: boolean; status?: boolean; yes?: boolean }) => {
+  .action(async (toolNames: string[], opts: { remove?: boolean; status?: boolean; yes?: boolean }) => {
+    const explicit = toolNames.length > 0;
+    let tools = AI_TOOLS;
+
+    if (explicit) {
+      const { matched, unmatched } = resolveTools(toolNames);
+      if (unmatched.length > 0) {
+        console.log(error(`Unknown tool${unmatched.length === 1 ? '' : 's'}: ${unmatched.join(', ')}`));
+        console.log(info(`Available: ${AI_TOOLS.map((t) => t.id).join(', ')}`));
+        return;
+      }
+      tools = matched;
+    }
+
     if (opts.status) {
-      showStatus(AI_TOOLS);
+      showStatus(tools);
     } else if (opts.remove) {
-      await removeFlow(AI_TOOLS, !!opts.yes);
+      await removeFlow(tools, !!opts.yes, explicit);
     } else {
-      await installFlow(AI_TOOLS, !!opts.yes);
+      await installFlow(tools, !!opts.yes, explicit);
     }
   });
-
-export const setupCommand = new Command('setup')
-  .description('Configure useai in your AI tools')
-  .addCommand(mcpCommand, { isDefault: true });

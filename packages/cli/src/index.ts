@@ -7,7 +7,7 @@ import { milestonesCommand } from './commands/milestones.js';
 import { configCommand } from './commands/config.js';
 import { exportCommand } from './commands/export.js';
 import { purgeCommand } from './commands/purge.js';
-import { setupCommand } from './commands/setup.js';
+import { mcpCommand } from './commands/setup.js';
 
 const program = new Command();
 
@@ -22,6 +22,6 @@ program.addCommand(milestonesCommand);
 program.addCommand(configCommand);
 program.addCommand(exportCommand);
 program.addCommand(purgeCommand);
-program.addCommand(setupCommand);
+program.addCommand(mcpCommand);
 
 program.parse();
