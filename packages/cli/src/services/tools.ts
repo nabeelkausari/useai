@@ -397,15 +397,6 @@ export const AI_TOOLS: AiTool[] = [
     instructions: { method: 'append', path: join(home, '.claude', 'CLAUDE.md') },
   }),
   createTool({
-    id: 'claude-desktop',
-    name: 'Claude Desktop',
-    configFormat: 'standard',
-    configPath: join(appSupport, 'Claude', 'claude_desktop_config.json'),
-    detect: () =>
-      existsSync(join(appSupport, 'Claude')) ||
-      existsSync('/Applications/Claude.app'),
-  }),
-  createTool({
     id: 'cursor',
     name: 'Cursor',
     configFormat: 'standard',
