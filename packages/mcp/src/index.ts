@@ -1,5 +1,14 @@
 #!/usr/bin/env node
 
+// CLI mode: handle setup commands before MCP server initialization
+if (process.argv[2] === 'mcp') {
+  const { runSetup } = await import('./setup.js');
+  await runSetup(process.argv.slice(3));
+  process.exit(0);
+}
+
+// ── MCP Server mode ───────────────────────────────────────────────────────────
+
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { z } from 'zod';
