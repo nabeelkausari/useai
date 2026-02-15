@@ -15,9 +15,9 @@
     "LICENSE"
   ],
   "scripts": {
-    "build": "tsc",
+    "build": "tsc -p tsconfig.build.json",
     "dev": "tsc --watch",
-    "bundle": "tsup src/index.ts --format esm --target node18 --dts --no-splitting",
+    "bundle": "tsup src/index.ts --format esm --target node18 --no-splitting",
     "prepublishOnly": "pnpm run bundle",
     "typecheck": "tsc --noEmit",
     "clean": "rm -rf dist"
