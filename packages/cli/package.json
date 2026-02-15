@@ -1,6 +1,6 @@
 {
   "name": "@devness/useai-cli",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "CLI tool for useai.dev — stats, sync, publish your AI development workflow",
   "author": "nabeelkausari",
   "license": "MIT",
@@ -24,7 +24,6 @@
   },
   "dependencies": {
     "@inquirer/prompts": "^8.2.1",
-    "@useai/shared": "workspace:*",
     "chalk": "^5.4.1",
     "commander": "^12.1.0",
     "smol-toml": "^1.6.0",
@@ -32,6 +31,7 @@
   },
   "devDependencies": {
     "@types/node": "^22.13.4",
+    "@useai/shared": "workspace:*",
     "tsup": "^8.0.0",
     "typescript": "^5.7.3"
   },
