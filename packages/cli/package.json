@@ -5,9 +5,15 @@
   "author": "nabeelkausari",
   "license": "MIT",
   "type": "module",
-  "bin": { "useai": "./dist/index.js" },
+  "bin": {
+    "useai": "./dist/index.js"
+  },
   "main": "./dist/index.js",
-  "files": ["dist", "README.md", "LICENSE"],
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
   "scripts": {
     "build": "tsc",
     "dev": "tsc --watch",
@@ -17,16 +23,24 @@
     "clean": "rm -rf dist"
   },
   "dependencies": {
+    "@inquirer/prompts": "^8.2.1",
     "@useai/shared": "workspace:*",
+    "chalk": "^5.4.1",
     "commander": "^12.1.0",
-    "chalk": "^5.4.1"
+    "smol-toml": "^1.6.0",
+    "yaml": "^2.8.2"
   },
   "devDependencies": {
     "@types/node": "^22.13.4",
     "tsup": "^8.0.0",
     "typescript": "^5.7.3"
   },
-  "repository": { "type": "git", "url": "https://github.com/nabeelkausari/useai" },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/nabeelkausari/useai"
+  },
   "homepage": "https://useai.dev",
-  "engines": { "node": ">=18" }
+  "engines": {
+    "node": ">=18"
+  }
 }

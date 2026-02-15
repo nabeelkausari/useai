@@ -1,28 +1,36 @@
 import { useState } from 'react';
+import { useApi } from '@/lib/use-api';
 import { DataTable } from '@/components/shared/data-table';
 
 const dimensions = ['hours', 'streak', 'tools', 'milestones'] as const;
+type Dimension = (typeof dimensions)[number];
 
-const mockLeaderboard = [
-  { rank: 1, username: 'carol', score: 310, hours: 310, streak: 45, tools: 1420, milestones: 28 },
-  { rank: 2, username: 'alice', score: 142, hours: 142, streak: 23, tools: 890, milestones: 15 },
-  { rank: 3, username: 'bob', score: 56, hours: 56, streak: 7, tools: 340, milestones: 6 },
-  { rank: 4, username: 'dave', score: 18, hours: 18, streak: 3, tools: 120, milestones: 2 },
-];
+interface LeaderboardEntry {
+  rank: number;
+  userId: string;
+  score: number;
+  username: string;
+  displayName: string;
+  [key: string]: unknown;
+}
 
 const columns = [
   { key: 'rank', header: '#', sortable: false },
   { key: 'username', header: 'User', sortable: true },
+  { key: 'displayName', header: 'Display Name', sortable: true },
   { key: 'score', header: 'Score', sortable: true },
-  { key: 'hours', header: 'Hours', sortable: true },
-  { key: 'streak', header: 'Streak', sortable: true },
-  { key: 'tools', header: 'Tools', sortable: true },
-  { key: 'milestones', header: 'Milestones', sortable: true },
 ];
 
 export function LeaderboardPage() {
-  const [activeDimension, setActiveDimension] =
-    useState<(typeof dimensions)[number]>('hours');
+  const [activeDimension, setActiveDimension] = useState<Dimension>('hours');
+  const { data, loading, error } = useApi<LeaderboardEntry[]>(
+    `/leaderboard?dimension=${activeDimension}&scope=global`,
+  );
+
+  if (loading) return <div className="p-8 text-center text-gray-500">Loading...</div>;
+  if (error) return <div className="p-8 text-center text-red-500">Failed to load: {error}</div>;
+
+  const entries = data ?? [];
 
   return (
     <div>
@@ -49,7 +57,13 @@ export function LeaderboardPage() {
         ))}
       </div>
 
-      <DataTable columns={columns} data={mockLeaderboard} keyField="rank" />
+      {entries.length === 0 ? (
+        <div className="rounded-lg border border-gray-200 bg-white px-4 py-12 text-center text-gray-400">
+          No rankings computed yet
+        </div>
+      ) : (
+        <DataTable columns={columns} data={entries} keyField="rank" />
+      )}
     </div>
   );
 }

@@ -7,18 +7,20 @@ import {
   CartesianGrid,
   Tooltip,
 } from 'recharts';
+import { useApi } from '@/lib/use-api';
 import { StatsCard } from '@/components/shared/stats-card';
 import { ChartWrapper } from '@/components/shared/chart-wrapper';
 
-const dailyData = [
-  { date: '02/09', sessions: 280, users: 190 },
-  { date: '02/10', sessions: 310, users: 205 },
-  { date: '02/11', sessions: 295, users: 198 },
-  { date: '02/12', sessions: 340, users: 220 },
-  { date: '02/13', sessions: 360, users: 235 },
-  { date: '02/14', sessions: 380, users: 245 },
-  { date: '02/15', sessions: 342, users: 230 },
-];
+interface DailyEntry {
+  date: string;
+  activeUsers: number;
+  totalSeconds: number;
+}
+
+interface AnalyticsResponse {
+  daily_active: DailyEntry[];
+  language_breakdown: Record<string, number>;
+}
 
 const subPages = [
   { to: '/analytics/tools', label: 'Tool Distribution' },
@@ -27,6 +29,23 @@ const subPages = [
 ];
 
 export function AnalyticsPage() {
+  const { data, loading, error } = useApi<AnalyticsResponse>('/analytics');
+
+  if (loading) return <div className="p-8 text-center text-gray-500">Loading...</div>;
+  if (error) return <div className="p-8 text-center text-red-500">Failed to load: {error}</div>;
+
+  const daily = data?.daily_active ?? [];
+  const totalUsers = daily.reduce((sum, d) => sum + d.activeUsers, 0);
+  const totalSeconds = daily.reduce((sum, d) => sum + d.totalSeconds, 0);
+  const avgSessionMinutes =
+    totalUsers > 0 ? Math.round(totalSeconds / totalUsers / 60) : 0;
+
+  const chartData = daily.map((d) => ({
+    date: d.date,
+    activeUsers: d.activeUsers,
+    totalHours: Math.round((d.totalSeconds / 3600) * 10) / 10,
+  }));
+
   return (
     <div>
       <h1 className="mb-6 text-xl font-semibold text-gray-900">Analytics</h1>
@@ -44,21 +63,36 @@ export function AnalyticsPage() {
       </div>
 
       <div className="mb-8 grid grid-cols-1 gap-4 sm:grid-cols-3">
-        <StatsCard label="Avg Session Duration" value="42 min" trend={{ value: 8, positive: true }} />
-        <StatsCard label="Avg Tools/Session" value="14.2" trend={{ value: 3, positive: true }} />
-        <StatsCard label="7-day Retention" value="72%" trend={{ value: 2, positive: true }} />
+        <StatsCard
+          label="Avg Session Duration"
+          value={totalUsers > 0 ? `${avgSessionMinutes} min` : '-'}
+        />
+        <StatsCard
+          label="Total Active Users (period)"
+          value={totalUsers}
+        />
+        <StatsCard
+          label="Total Hours (period)"
+          value={totalSeconds > 0 ? `${Math.round(totalSeconds / 3600)}h` : '-'}
+        />
       </div>
 
-      <ChartWrapper title="Daily Sessions & Active Users">
-        <AreaChart data={dailyData}>
-          <CartesianGrid strokeDasharray="3 3" stroke="#f0f0f0" />
-          <XAxis dataKey="date" tick={{ fontSize: 12 }} />
-          <YAxis tick={{ fontSize: 12 }} />
-          <Tooltip />
-          <Area type="monotone" dataKey="sessions" stroke="#3b82f6" fill="#93c5fd" fillOpacity={0.3} />
-          <Area type="monotone" dataKey="users" stroke="#10b981" fill="#6ee7b7" fillOpacity={0.3} />
-        </AreaChart>
-      </ChartWrapper>
+      {daily.length === 0 ? (
+        <div className="rounded-lg border border-gray-200 bg-white px-4 py-12 text-center text-gray-400">
+          No analytics data yet
+        </div>
+      ) : (
+        <ChartWrapper title="Daily Active Users & Total Hours">
+          <AreaChart data={chartData}>
+            <CartesianGrid strokeDasharray="3 3" stroke="#f0f0f0" />
+            <XAxis dataKey="date" tick={{ fontSize: 12 }} />
+            <YAxis tick={{ fontSize: 12 }} />
+            <Tooltip />
+            <Area type="monotone" dataKey="activeUsers" stroke="#3b82f6" fill="#93c5fd" fillOpacity={0.3} />
+            <Area type="monotone" dataKey="totalHours" stroke="#10b981" fill="#6ee7b7" fillOpacity={0.3} />
+          </AreaChart>
+        </ChartWrapper>
+      )}
     </div>
   );
 }

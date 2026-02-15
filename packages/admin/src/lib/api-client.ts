@@ -1,4 +1,4 @@
-const API_BASE = import.meta.env.VITE_API_URL ?? 'http://localhost:3456';
+const API_BASE = import.meta.env.VITE_API_URL ?? 'http://localhost:3010';
 
 function getAuthToken(): string | null {
   return localStorage.getItem('admin_token');
@@ -12,7 +12,7 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
     ...(options?.headers as Record<string, string> | undefined),
   };
 
-  const res = await fetch(`${API_BASE}/admin${path}`, {
+  const res = await fetch(`${API_BASE}/api/admin${path}`, {
     ...options,
     headers,
   });

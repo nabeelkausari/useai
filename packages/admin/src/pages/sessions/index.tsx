@@ -1,11 +1,17 @@
+import { useApi } from '@/lib/use-api';
 import { DataTable } from '@/components/shared/data-table';
 
-const mockSessions = [
-  { id: 's1', user: 'alice', client: 'claude-code', date: '2026-02-14', duration: 45, tools: 12, tier: 'verified', verified: true },
-  { id: 's2', user: 'bob', client: 'cursor', date: '2026-02-14', duration: 30, tools: 8, tier: 'basic', verified: true },
-  { id: 's3', user: 'carol', client: 'claude-code', date: '2026-02-13', duration: 90, tools: 34, tier: 'verified', verified: true },
-  { id: 's4', user: 'dave', client: 'windsurf', date: '2026-02-13', duration: 15, tools: 4, tier: 'basic', verified: false },
-];
+interface Session {
+  id: string;
+  user: string;
+  client: string;
+  date: string;
+  duration: number;
+  tools: number;
+  tier: string;
+  verified: boolean;
+  [key: string]: unknown;
+}
 
 const columns = [
   { key: 'user', header: 'User', sortable: true },
@@ -18,7 +24,7 @@ const columns = [
     key: 'verified',
     header: 'Verified',
     sortable: true,
-    render: (row: (typeof mockSessions)[0]) => (
+    render: (row: Session) => (
       <span
         className={`rounded-full px-2 py-0.5 text-xs font-medium ${
           row.verified
@@ -33,10 +39,26 @@ const columns = [
 ];
 
 export function SessionsPage() {
+  const { data, loading, error } = useApi<Session[]>('/sessions');
+
+  if (loading) return <div className="p-8 text-center text-gray-500">Loading...</div>;
+  if (error) return <div className="p-8 text-center text-red-500">Failed to load: {error}</div>;
+
+  const sessions = data ?? [];
+
+  if (sessions.length === 0) {
+    return (
+      <div>
+        <h1 className="mb-6 text-xl font-semibold text-gray-900">Sessions</h1>
+        <div className="p-8 text-center text-gray-400">No sessions synced yet</div>
+      </div>
+    );
+  }
+
   return (
     <div>
       <h1 className="mb-6 text-xl font-semibold text-gray-900">Sessions</h1>
-      <DataTable columns={columns} data={mockSessions} keyField="id" />
+      <DataTable columns={columns} data={sessions} keyField="id" />
     </div>
   );
 }

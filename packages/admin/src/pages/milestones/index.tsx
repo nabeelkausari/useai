@@ -1,12 +1,15 @@
 import { Link } from 'react-router-dom';
+import { useApi } from '@/lib/use-api';
 import { DataTable } from '@/components/shared/data-table';
 
-const mockMilestones = [
-  { id: 'm1', user: 'alice', description: 'Built a REST API with pagination', status: 'published', date: '2026-02-14' },
-  { id: 'm2', user: 'bob', description: 'Implemented real-time chat feature', status: 'published', date: '2026-02-13' },
-  { id: 'm3', user: 'carol', description: 'Set up CI/CD pipeline', status: 'flagged', date: '2026-02-12' },
-  { id: 'm4', user: 'dave', description: 'Created mobile-responsive dashboard', status: 'draft', date: '2026-02-11' },
-];
+interface Milestone {
+  id: string;
+  user: string;
+  description: string;
+  status: string;
+  date: string;
+  [key: string]: unknown;
+}
 
 const columns = [
   { key: 'user', header: 'User', sortable: true },
@@ -15,14 +18,14 @@ const columns = [
     key: 'status',
     header: 'Status',
     sortable: true,
-    render: (row: (typeof mockMilestones)[0]) => {
+    render: (row: Milestone) => {
       const styles: Record<string, string> = {
         published: 'bg-green-100 text-green-700',
         flagged: 'bg-red-100 text-red-700',
         draft: 'bg-gray-100 text-gray-600',
       };
       return (
-        <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${styles[row.status]}`}>
+        <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${styles[row.status] ?? 'bg-gray-100 text-gray-600'}`}>
           {row.status}
         </span>
       );
@@ -32,7 +35,22 @@ const columns = [
 ];
 
 export function MilestonesPage() {
-  const flaggedCount = mockMilestones.filter((m) => m.status === 'flagged').length;
+  const { data, loading, error } = useApi<Milestone[]>('/milestones');
+
+  if (loading) return <div className="p-8 text-center text-gray-500">Loading...</div>;
+  if (error) return <div className="p-8 text-center text-red-500">Failed to load: {error}</div>;
+
+  const milestones = data ?? [];
+  const flaggedCount = milestones.filter((m) => m.status === 'flagged').length;
+
+  if (milestones.length === 0) {
+    return (
+      <div>
+        <h1 className="mb-6 text-xl font-semibold text-gray-900">Milestones</h1>
+        <div className="p-8 text-center text-gray-400">No milestones published yet</div>
+      </div>
+    );
+  }
 
   return (
     <div>
@@ -47,7 +65,7 @@ export function MilestonesPage() {
           </Link>
         )}
       </div>
-      <DataTable columns={columns} data={mockMilestones} keyField="id" />
+      <DataTable columns={columns} data={milestones} keyField="id" />
     </div>
   );
 }

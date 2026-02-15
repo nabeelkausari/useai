@@ -1,11 +1,16 @@
+import { useApi } from '@/lib/use-api';
 import { DataTable } from '@/components/shared/data-table';
 
-const mockSyncs = [
-  { id: 'sync1', date: '2026-02-14', usersProcessed: 342, sessionsVerified: 1204, chainFailures: 0, duration: '12s', status: 'success' },
-  { id: 'sync2', date: '2026-02-13', usersProcessed: 338, sessionsVerified: 1187, chainFailures: 1, duration: '14s', status: 'warning' },
-  { id: 'sync3', date: '2026-02-12', usersProcessed: 335, sessionsVerified: 1150, chainFailures: 0, duration: '11s', status: 'success' },
-  { id: 'sync4', date: '2026-02-11', usersProcessed: 330, sessionsVerified: 1098, chainFailures: 0, duration: '10s', status: 'success' },
-];
+interface Sync {
+  id: string;
+  date: string;
+  usersProcessed: number;
+  sessionsVerified: number;
+  chainFailures: number;
+  duration: string;
+  status: string;
+  [key: string]: unknown;
+}
 
 const columns = [
   { key: 'date', header: 'Date', sortable: true },
@@ -17,7 +22,7 @@ const columns = [
     key: 'status',
     header: 'Status',
     sortable: true,
-    render: (row: (typeof mockSyncs)[0]) => {
+    render: (row: Sync) => {
       const style =
         row.status === 'success'
           ? 'bg-green-100 text-green-700'
@@ -32,10 +37,26 @@ const columns = [
 ];
 
 export function SyncsPage() {
+  const { data, loading, error } = useApi<Sync[]>('/syncs');
+
+  if (loading) return <div className="p-8 text-center text-gray-500">Loading...</div>;
+  if (error) return <div className="p-8 text-center text-red-500">Failed to load: {error}</div>;
+
+  const syncs = data ?? [];
+
+  if (syncs.length === 0) {
+    return (
+      <div>
+        <h1 className="mb-6 text-xl font-semibold text-gray-900">Sync Log</h1>
+        <div className="p-8 text-center text-gray-400">No syncs recorded yet</div>
+      </div>
+    );
+  }
+
   return (
     <div>
       <h1 className="mb-6 text-xl font-semibold text-gray-900">Sync Log</h1>
-      <DataTable columns={columns} data={mockSyncs} keyField="id" />
+      <DataTable columns={columns} data={syncs} keyField="id" />
     </div>
   );
 }

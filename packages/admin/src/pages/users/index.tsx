@@ -1,46 +1,58 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
+import { useApi } from '@/lib/use-api';
 import { DataTable } from '@/components/shared/data-table';
 
-const mockUsers = [
-  { id: 'u1', username: 'alice', email: 'alice@example.com', role: 'pro', totalHours: 142, streak: 23, verificationRate: 99.1, joined: '2025-09-12' },
-  { id: 'u2', username: 'bob', email: 'bob@example.com', role: 'free', totalHours: 56, streak: 7, verificationRate: 97.4, joined: '2025-11-03' },
-  { id: 'u3', username: 'carol', email: 'carol@example.com', role: 'pro', totalHours: 310, streak: 45, verificationRate: 100, joined: '2025-06-21' },
-  { id: 'u4', username: 'dave', email: 'dave@example.com', role: 'free', totalHours: 18, streak: 3, verificationRate: 95.0, joined: '2026-01-15' },
-];
+interface User {
+  id: string;
+  email: string;
+  username: string;
+  displayName: string;
+  role: string;
+  createdAt: string;
+  [key: string]: unknown;
+}
 
 const columns = [
   {
     key: 'username',
     header: 'Username',
     sortable: true,
-    render: (row: (typeof mockUsers)[0]) => (
+    render: (row: User) => (
       <Link to={`/users/${row.id}`} className="font-medium text-blue-600 hover:underline">
         {row.username}
       </Link>
     ),
   },
   { key: 'email', header: 'Email', sortable: true },
+  { key: 'displayName', header: 'Display Name', sortable: true },
   { key: 'role', header: 'Role', sortable: true },
-  { key: 'totalHours', header: 'Total Hours', sortable: true },
-  { key: 'streak', header: 'Streak', sortable: true },
-  {
-    key: 'verificationRate',
-    header: 'Verification %',
-    sortable: true,
-    render: (row: (typeof mockUsers)[0]) => `${row.verificationRate}%`,
-  },
-  { key: 'joined', header: 'Joined', sortable: true },
+  { key: 'createdAt', header: 'Joined', sortable: true },
 ];
 
 export function UsersPage() {
+  const { data, loading, error } = useApi<User[]>('/users');
   const [search, setSearch] = useState('');
 
-  const filtered = mockUsers.filter(
+  if (loading) return <div className="p-8 text-center text-gray-500">Loading...</div>;
+  if (error) return <div className="p-8 text-center text-red-500">Failed to load: {error}</div>;
+
+  const users = data ?? [];
+
+  const filtered = users.filter(
     (u) =>
       u.username.toLowerCase().includes(search.toLowerCase()) ||
       u.email.toLowerCase().includes(search.toLowerCase()),
   );
+
+  if (users.length === 0) {
+    return (
+      <div>
+        <h1 className="mb-6 text-xl font-semibold text-gray-900">Users</h1>
+        <div className="p-8 text-center text-gray-400">No users registered yet</div>
+      </div>
+    );
+  }
 
   return (
     <div>
