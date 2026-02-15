@@ -1,6 +1,6 @@
 import { checkbox } from '@inquirer/prompts';
 import chalk from 'chalk';
-import { AI_TOOLS, resolveTools, type AiTool } from './tools.js';
+import { AI_TOOLS, USEAI_INSTRUCTIONS_TEXT, resolveTools, type AiTool } from './tools.js';
 
 function shortenPath(p: string): string {
   const home = process.env['HOME'] ?? '';
@@ -21,6 +21,24 @@ function err(text: string): string {
 
 function dim(text: string): string {
   return chalk.dim(`  ${text}`);
+}
+
+function showManualHints(installedTools: AiTool[]): void {
+  const hints = installedTools
+    .map((t) => ({ name: t.name, hint: t.getManualHint() }))
+    .filter((h) => h.hint !== null);
+
+  if (hints.length === 0) return;
+
+  console.log(chalk.yellow(`\n  ⚠ Manual setup needed for ${hints.length} tool${hints.length === 1 ? '' : 's'}:\n`));
+  for (const { name, hint } of hints) {
+    console.log(`  ${chalk.bold(name)}: ${hint}`);
+  }
+  console.log(chalk.dim('\n  ┌─────────────────────────────────────────────────────────────────────┐'));
+  for (const line of USEAI_INSTRUCTIONS_TEXT.split('\n')) {
+    console.log(chalk.dim('  │ ') + line);
+  }
+  console.log(chalk.dim('  └─────────────────────────────────────────────────────────────────────┘\n'));
 }
 
 function showStatus(tools: AiTool[]): void {
@@ -67,6 +85,7 @@ async function installFlow(tools: AiTool[], autoYes: boolean, explicit: boolean)
         console.log(err(`✗ ${tool.name.padEnd(18)} — ${(e as Error).message}`));
       }
     }
+    showManualHints(tools);
     console.log();
     return;
   }
@@ -138,6 +157,9 @@ async function installFlow(tools: AiTool[], autoYes: boolean, explicit: boolean)
   for (const tool of alreadyConfigured) {
     try { tool.install(); } catch { /* ignore */ }
   }
+
+  // Show hints for all installed tools (new + already configured)
+  showManualHints([...toInstall, ...alreadyConfigured]);
 
   console.log(`\n  Done! UseAI MCP server configured in ${chalk.bold(String(toInstall.length))} tool${toInstall.length === 1 ? '' : 's'}.\n`);
 }

@@ -16,7 +16,15 @@ export interface AiTool {
   isConfigured(): boolean;
   install(): void;
   remove(): void;
+  getManualHint(): string | null;
 }
+
+export const USEAI_INSTRUCTIONS_TEXT = [
+  '## UseAI Session Tracking',
+  '- At the START of every conversation, call `useai_session_start` with the appropriate task_type.',
+  '- For LONG sessions (15+ min), call `useai_heartbeat` periodically.',
+  '- At the END of every conversation, call `useai_session_end` with languages used, files_touched_count, and milestones (generic descriptions only — no project names, file paths, or company names).',
+].join('\n');
 
 const MCP_ENTRY = {
   command: 'npx',
@@ -335,6 +343,7 @@ function createTool(def: {
   configPath: string;
   detect(): boolean;
   instructions?: InstructionsConfig;
+  manualHint?: string;
 }): AiTool {
   const handler = formatHandlers[def.configFormat];
   return {
@@ -352,6 +361,7 @@ function createTool(def: {
       handler.remove(def.configPath);
       if (def.instructions) removeInstructions(def.instructions);
     },
+    getManualHint: () => def.instructions ? null : (def.manualHint ?? null),
   };
 }
 
@@ -402,6 +412,7 @@ export const AI_TOOLS: AiTool[] = [
     configFormat: 'standard',
     configPath: join(home, '.cursor', 'mcp.json'),
     detect: () => existsSync(join(home, '.cursor')),
+    manualHint: 'Open Cursor Settings → Rules → User Rules and paste the instructions below.',
   }),
   createTool({
     id: 'windsurf',
@@ -441,6 +452,7 @@ export const AI_TOOLS: AiTool[] = [
     configFormat: 'zed',
     configPath: join(appSupport, 'Zed', 'settings.json'),
     detect: () => existsSync(join(appSupport, 'Zed')),
+    manualHint: 'Open Rules Library (⌘⌥L) → click + → paste the instructions below.',
   }),
   createTool({
     id: 'cline',
@@ -486,6 +498,7 @@ export const AI_TOOLS: AiTool[] = [
     configFormat: 'standard',
     configPath: join(home, '.aws', 'amazonq', 'mcp.json'),
     detect: () => hasBinary('q') || existsSync(join(home, '.aws', 'amazonq')),
+    manualHint: 'Create .amazonq/rules/useai.md in your project root with the instructions below.',
   }),
   createTool({
     id: 'amazon-q-ide',
@@ -493,6 +506,7 @@ export const AI_TOOLS: AiTool[] = [
     configFormat: 'standard',
     configPath: join(home, '.aws', 'amazonq', 'default.json'),
     detect: () => existsSync(join(home, '.amazonq')) || existsSync(join(home, '.aws', 'amazonq')),
+    manualHint: 'Create .amazonq/rules/useai.md in your project root with the instructions below.',
   }),
   createTool({
     id: 'codex',
@@ -527,5 +541,6 @@ export const AI_TOOLS: AiTool[] = [
     configFormat: 'standard',
     configPath: join(home, '.junie', 'mcp', 'mcp.json'),
     detect: () => existsSync(join(home, '.junie')),
+    manualHint: 'Add the instructions below to .junie/guidelines.md in your project root.',
   }),
 ];
