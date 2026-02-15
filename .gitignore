@@ -8,3 +8,4 @@ dist/
 .turbo/
 .coverit/
 *.log
+*.tsbuildinfo
