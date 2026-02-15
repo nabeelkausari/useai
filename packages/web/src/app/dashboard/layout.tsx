@@ -1,54 +1,56 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { isAuthenticated } from "@/lib/auth";
+import { useEffect } from "react";
+import { useRouter } from "next/navigation";
+import { useAuthStore } from "@/store/auth-store";
+import { DashboardSidebar } from "@/components/layout/dashboard-sidebar";
+import { Skeleton } from "@/components/ui/skeleton";
 
 export default function DashboardLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
-  const [authed, setAuthed] = useState<boolean | null>(null);
+  const router = useRouter();
+  const { user, loading } = useAuthStore();
 
   useEffect(() => {
-    setAuthed(isAuthenticated());
-  }, []);
+    if (!loading && !user) {
+      router.replace("/login");
+    }
+  }, [loading, user, router]);
 
-  if (authed === null) {
+  if (loading) {
     return (
-      <div className="flex min-h-[60vh] items-center justify-center">
-        <p className="text-gray-500">Loading...</p>
-      </div>
-    );
-  }
-
-  if (!authed) {
-    return (
-      <div className="flex min-h-[60vh] items-center justify-center">
-        <div className="text-center">
-          <h2 className="mb-2 text-2xl font-bold">Sign in required</h2>
-          <p className="text-gray-600">
-            Please sign in to access your dashboard.
-          </p>
+      <div className="mx-auto max-w-5xl px-6 py-10">
+        <div className="flex gap-8">
+          <div className="w-48 space-y-2">
+            <Skeleton className="h-9 w-full" />
+            <Skeleton className="h-9 w-full" />
+            <Skeleton className="h-9 w-full" />
+          </div>
+          <div className="flex-1 space-y-4">
+            <Skeleton className="h-8 w-48" />
+            <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+              <Skeleton className="h-24" />
+              <Skeleton className="h-24" />
+              <Skeleton className="h-24" />
+              <Skeleton className="h-24" />
+            </div>
+          </div>
         </div>
       </div>
     );
   }
 
+  if (!user) return null;
+
   return (
     <div className="mx-auto max-w-5xl px-6 py-10">
-      <nav className="mb-8 flex gap-6 border-b border-gray-200 pb-4">
-        <a href="/dashboard" className="text-sm font-medium text-gray-900 hover:text-blue-600">
-          Overview
-        </a>
-        <a href="/dashboard/settings" className="text-sm font-medium text-gray-500 hover:text-blue-600">
-          Settings
-        </a>
-        <a href="/dashboard/tokens" className="text-sm font-medium text-gray-500 hover:text-blue-600">
-          API Tokens
-        </a>
-      </nav>
-      {children}
+      <div className="flex gap-8">
+        <DashboardSidebar />
+        <div className="flex-1 min-w-0">{children}</div>
+      </div>
     </div>
   );
 }

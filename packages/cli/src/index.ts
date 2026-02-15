@@ -9,6 +9,7 @@ import { exportCommand } from './commands/export.js';
 import { purgeCommand } from './commands/purge.js';
 import { mcpCommand } from './commands/setup.js';
 import { daemonCommand } from './commands/daemon.js';
+import { serveCommand } from './commands/serve.js';
 
 const program = new Command();
 
@@ -25,5 +26,6 @@ program.addCommand(exportCommand);
 program.addCommand(purgeCommand);
 program.addCommand(mcpCommand);
 program.addCommand(daemonCommand);
+program.addCommand(serveCommand);
 
 program.parse();

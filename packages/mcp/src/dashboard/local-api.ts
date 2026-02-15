@@ -1,0 +1,197 @@
+import type { IncomingMessage, ServerResponse } from 'node:http';
+import {
+  readJson,
+  writeJson,
+  SESSIONS_FILE,
+  MILESTONES_FILE,
+  CONFIG_FILE,
+} from '@useai/shared';
+import type { SessionSeal, Milestone, UseaiConfig } from '@useai/shared';
+
+// ── Helpers ─────────────────────────────────────────────────────────────────────
+
+function json(res: ServerResponse, status: number, data: unknown): void {
+  const body = JSON.stringify(data);
+  res.writeHead(status, {
+    'Content-Type': 'application/json',
+    'Access-Control-Allow-Origin': '*',
+    'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+    'Access-Control-Allow-Headers': 'Content-Type',
+  });
+  res.end(body);
+}
+
+function readBody(req: IncomingMessage): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const chunks: Buffer[] = [];
+    req.on('data', (chunk: Buffer) => chunks.push(chunk));
+    req.on('end', () => resolve(Buffer.concat(chunks).toString()));
+    req.on('error', reject);
+  });
+}
+
+function calculateStreak(sessions: SessionSeal[]): number {
+  if (sessions.length === 0) return 0;
+
+  const days = new Set<string>();
+  for (const s of sessions) {
+    days.add(s.started_at.slice(0, 10));
+  }
+
+  const sorted = [...days].sort().reverse();
+  if (sorted.length === 0) return 0;
+
+  const today = new Date().toISOString().slice(0, 10);
+  const yesterday = new Date(Date.now() - 86400000).toISOString().slice(0, 10);
+
+  if (sorted[0] !== today && sorted[0] !== yesterday) return 0;
+
+  let streak = 1;
+  for (let i = 1; i < sorted.length; i++) {
+    const prev = new Date(sorted[i - 1]!);
+    const curr = new Date(sorted[i]!);
+    const diffDays = (prev.getTime() - curr.getTime()) / 86400000;
+    if (diffDays === 1) {
+      streak++;
+    } else {
+      break;
+    }
+  }
+
+  return streak;
+}
+
+// ── Stats ───────────────────────────────────────────────────────────────────────
+
+export function handleLocalStats(_req: IncomingMessage, res: ServerResponse): void {
+  try {
+    const sessions = readJson<SessionSeal[]>(SESSIONS_FILE, []);
+
+    let totalSeconds = 0;
+    let filesTouched = 0;
+    const byClient: Record<string, number> = {};
+    const byLanguage: Record<string, number> = {};
+    const byTaskType: Record<string, number> = {};
+
+    for (const s of sessions) {
+      totalSeconds += s.duration_seconds;
+      filesTouched += s.files_touched;
+
+      byClient[s.client] = (byClient[s.client] ?? 0) + s.duration_seconds;
+
+      for (const lang of s.languages) {
+        byLanguage[lang] = (byLanguage[lang] ?? 0) + s.duration_seconds;
+      }
+
+      byTaskType[s.task_type] = (byTaskType[s.task_type] ?? 0) + s.duration_seconds;
+    }
+
+    json(res, 200, {
+      totalHours: totalSeconds / 3600,
+      totalSessions: sessions.length,
+      currentStreak: calculateStreak(sessions),
+      filesTouched,
+      byClient,
+      byLanguage,
+      byTaskType,
+    });
+  } catch (err) {
+    json(res, 500, { error: (err as Error).message });
+  }
+}
+
+// ── Milestones ──────────────────────────────────────────────────────────────────
+
+export function handleLocalMilestones(_req: IncomingMessage, res: ServerResponse): void {
+  try {
+    const milestones = readJson<Milestone[]>(MILESTONES_FILE, []);
+    json(res, 200, milestones);
+  } catch (err) {
+    json(res, 500, { error: (err as Error).message });
+  }
+}
+
+// ── Config ──────────────────────────────────────────────────────────────────────
+
+export function handleLocalConfig(_req: IncomingMessage, res: ServerResponse): void {
+  try {
+    const config = readJson<UseaiConfig>(CONFIG_FILE, {
+      milestone_tracking: true,
+      auto_sync: false,
+      sync_interval_hours: 24,
+    } as UseaiConfig);
+
+    json(res, 200, {
+      authenticated: !!config.auth?.token,
+      email: config.auth?.user?.email ?? null,
+      username: config.auth?.user?.username ?? null,
+      last_sync_at: config.last_sync_at ?? null,
+      auto_sync: config.auto_sync,
+    });
+  } catch (err) {
+    json(res, 500, { error: (err as Error).message });
+  }
+}
+
+// ── Sync ────────────────────────────────────────────────────────────────────────
+
+export async function handleLocalSync(req: IncomingMessage, res: ServerResponse): Promise<void> {
+  try {
+    // Consume body (even if empty) to prevent connection issues
+    await readBody(req);
+
+    const config = readJson<UseaiConfig>(CONFIG_FILE, {
+      milestone_tracking: true,
+      auto_sync: false,
+      sync_interval_hours: 24,
+    } as UseaiConfig);
+
+    if (!config.auth?.token) {
+      json(res, 401, { success: false, error: 'Not authenticated. Login at useai.dev first.' });
+      return;
+    }
+
+    const token = config.auth.token;
+    const headers = {
+      'Content-Type': 'application/json',
+      'Authorization': `Bearer ${token}`,
+    };
+
+    // Sync sessions
+    const sessions = readJson<SessionSeal[]>(SESSIONS_FILE, []);
+    const sessionsRes = await fetch('https://api.useai.dev/api/sync', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ sessions }),
+    });
+
+    if (!sessionsRes.ok) {
+      const errBody = await sessionsRes.text();
+      json(res, 502, { success: false, error: `Sessions sync failed: ${sessionsRes.status} ${errBody}` });
+      return;
+    }
+
+    // Publish milestones
+    const milestones = readJson<Milestone[]>(MILESTONES_FILE, []);
+    const milestonesRes = await fetch('https://api.useai.dev/api/publish', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ milestones }),
+    });
+
+    if (!milestonesRes.ok) {
+      const errBody = await milestonesRes.text();
+      json(res, 502, { success: false, error: `Milestones publish failed: ${milestonesRes.status} ${errBody}` });
+      return;
+    }
+
+    // Update last_sync_at
+    const now = new Date().toISOString();
+    config.last_sync_at = now;
+    writeJson(CONFIG_FILE, config);
+
+    json(res, 200, { success: true, last_sync_at: now });
+  } catch (err) {
+    json(res, 500, { success: false, error: (err as Error).message });
+  }
+}

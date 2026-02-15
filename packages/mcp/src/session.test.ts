@@ -1,372 +1,442 @@
-import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import type { KeyObject } from 'node:crypto';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import type { ChainRecord } from '@useai/shared';
 
-// ── Mock @useai/shared ─────────────────────────────────────────────────────────
+// ── Mock SessionState ───────────────────────────────────────────────────────
 
-const mockBuildChainRecord = vi.fn();
-const mockEnsureDir = vi.fn();
+const mockState = {
+  sessionStartTime: 1000,
+  sessionId: 'initial-session-id',
+  heartbeatCount: 0,
+  sessionRecordCount: 0,
+  clientName: 'initial-client',
+  sessionTaskType: 'coding',
+  chainTipHash: 'initial-hash',
+  signingKey: null as import('node:crypto').KeyObject | null,
+  signingAvailable: false,
 
-vi.mock('@useai/shared', () => {
-  let sessionCounter = 0;
-  return {
-    ACTIVE_DIR: '/tmp/mock-useai/data/active',
-    KEYSTORE_FILE: '/tmp/mock-useai/keystore.json',
-    GENESIS_HASH: 'GENESIS',
-    ensureDir: (...args: unknown[]) => mockEnsureDir(...args),
-    readJson: vi.fn(),
-    writeJson: vi.fn(),
-    buildChainRecord: (...args: unknown[]) => mockBuildChainRecord(...args),
-    decryptKeystore: vi.fn(),
-    generateKeystore: vi.fn(),
-    generateSessionId: () => `session-${++sessionCounter}`,
-  };
-});
+  reset: vi.fn(),
+  setClient: vi.fn(),
+  setTaskType: vi.fn(),
+  incrementHeartbeat: vi.fn(),
+  getSessionDuration: vi.fn(),
+  initializeKeystore: vi.fn(),
+  appendToChain: vi.fn(),
+};
 
-// ── Mock node:fs ────────────────────────────────────────────────────────────────
-
-const mockAppendFileSync = vi.fn();
-
-vi.mock('node:fs', () => ({
-  appendFileSync: (...args: unknown[]) => mockAppendFileSync(...args),
-  existsSync: vi.fn(() => false),
+vi.mock('./session-state.js', () => ({
+  SessionState: vi.fn(() => mockState),
 }));
 
-// ── Import module under test AFTER mocks ────────────────────────────────────────
+// ── Import after mock ───────────────────────────────────────────────────────
 
-import {
-  resetSession,
-  setClient,
-  setTaskType,
-  incrementHeartbeat,
-  getSessionDuration,
-  appendToChain,
-} from './session.js';
+let mod: typeof import('./session.js');
 
-// Re-import as a namespace so we can read mutable exports after mutations
-import * as session from './session.js';
+beforeEach(async () => {
+  vi.resetModules();
 
-describe('session', () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    resetSession();
+  // Reset mock state to defaults
+  mockState.sessionStartTime = 1000;
+  mockState.sessionId = 'initial-session-id';
+  mockState.heartbeatCount = 0;
+  mockState.sessionRecordCount = 0;
+  mockState.clientName = 'initial-client';
+  mockState.sessionTaskType = 'coding';
+  mockState.chainTipHash = 'initial-hash';
+  mockState.signingKey = null;
+  mockState.signingAvailable = false;
+
+  mockState.reset.mockReset();
+  mockState.setClient.mockReset();
+  mockState.setTaskType.mockReset();
+  mockState.incrementHeartbeat.mockReset();
+  mockState.getSessionDuration.mockReset();
+  mockState.initializeKeystore.mockReset();
+  mockState.appendToChain.mockReset();
+
+  mod = await import('./session.js');
+});
+
+// ── Tests ───────────────────────────────────────────────────────────────────
+
+describe('session module delegation', () => {
+  describe('initial module-level exports', () => {
+    it('exports initial values from the SessionState singleton', () => {
+      expect(mod.sessionStartTime).toBe(1000);
+      expect(mod.sessionId).toBe('initial-session-id');
+      expect(mod.heartbeatCount).toBe(0);
+      expect(mod.sessionRecordCount).toBe(0);
+      expect(mod.clientName).toBe('initial-client');
+      expect(mod.sessionTaskType).toBe('coding');
+      expect(mod.chainTipHash).toBe('initial-hash');
+      expect(mod.signingKey).toBeNull();
+      expect(mod.signingAvailable).toBe(false);
+    });
   });
-
-  // ── resetSession ──────────────────────────────────────────────────────────
 
   describe('resetSession', () => {
-    it('resets heartbeatCount to zero', () => {
-      incrementHeartbeat();
-      incrementHeartbeat();
-      expect(session.heartbeatCount).toBe(2);
-
-      resetSession();
-      expect(session.heartbeatCount).toBe(0);
-    });
-
-    it('resets sessionRecordCount to zero', () => {
-      // Simulate record count increase via appendToChain
-      mockBuildChainRecord.mockReturnValue({
-        id: 'r_test',
-        type: 'heartbeat',
-        session_id: session.sessionId,
-        timestamp: new Date().toISOString(),
-        data: {},
-        prev_hash: 'GENESIS',
-        hash: 'abc123',
-        signature: 'unsigned',
+    it('delegates to state.reset() and syncs all vars to new state', () => {
+      mockState.reset.mockImplementation(() => {
+        mockState.sessionStartTime = 2000;
+        mockState.sessionId = 'reset-session-id';
+        mockState.heartbeatCount = 0;
+        mockState.sessionRecordCount = 0;
+        mockState.clientName = '';
+        mockState.sessionTaskType = '';
+        mockState.chainTipHash = '';
+        mockState.signingKey = null;
+        mockState.signingAvailable = false;
       });
-      appendToChain('heartbeat', { count: 1 });
-      expect(session.sessionRecordCount).toBeGreaterThan(0);
 
-      resetSession();
-      expect(session.sessionRecordCount).toBe(0);
+      mod.resetSession();
+
+      expect(mockState.reset).toHaveBeenCalledOnce();
+      expect(mod.sessionStartTime).toBe(2000);
+      expect(mod.sessionId).toBe('reset-session-id');
+      expect(mod.heartbeatCount).toBe(0);
+      expect(mod.clientName).toBe('');
+      expect(mod.sessionTaskType).toBe('');
+      expect(mod.chainTipHash).toBe('');
     });
 
-    it('resets chainTipHash to GENESIS', () => {
-      mockBuildChainRecord.mockReturnValue({
-        id: 'r_test',
-        type: 'heartbeat',
-        session_id: session.sessionId,
-        timestamp: new Date().toISOString(),
-        data: {},
-        prev_hash: 'GENESIS',
-        hash: 'new-tip-hash',
-        signature: 'unsigned',
+    it('syncs signingKey and signingAvailable after reset', () => {
+      const fakeKey = { type: 'secret' } as unknown as import('node:crypto').KeyObject;
+      mockState.reset.mockImplementation(() => {
+        mockState.signingKey = fakeKey;
+        mockState.signingAvailable = true;
       });
-      appendToChain('heartbeat', {});
-      expect(session.chainTipHash).toBe('new-tip-hash');
 
-      resetSession();
-      expect(session.chainTipHash).toBe('GENESIS');
+      mod.resetSession();
+
+      expect(mod.signingKey).toBe(fakeKey);
+      expect(mod.signingAvailable).toBe(true);
     });
 
-    it('resets clientName to "unknown"', () => {
-      setClient('cursor');
-      expect(session.clientName).toBe('cursor');
+    it('syncs sessionRecordCount after reset', () => {
+      mockState.reset.mockImplementation(() => {
+        mockState.sessionRecordCount = 5;
+      });
 
-      resetSession();
-      expect(session.clientName).toBe('unknown');
-    });
+      mod.resetSession();
 
-    it('resets sessionTaskType to "coding"', () => {
-      setTaskType('debugging');
-      expect(session.sessionTaskType).toBe('debugging');
-
-      resetSession();
-      expect(session.sessionTaskType).toBe('coding');
-    });
-
-    it('generates a new sessionId', () => {
-      const idBefore = session.sessionId;
-      resetSession();
-      const idAfter = session.sessionId;
-      expect(idAfter).not.toBe(idBefore);
-    });
-
-    it('updates sessionStartTime to approximately now', () => {
-      const before = Date.now();
-      resetSession();
-      const after = Date.now();
-      expect(session.sessionStartTime).toBeGreaterThanOrEqual(before);
-      expect(session.sessionStartTime).toBeLessThanOrEqual(after);
+      expect(mod.sessionRecordCount).toBe(5);
     });
   });
-
-  // ── setClient ─────────────────────────────────────────────────────────────
 
   describe('setClient', () => {
-    it('sets clientName to the provided value', () => {
-      setClient('vscode');
-      expect(session.clientName).toBe('vscode');
+    it('delegates to state.setClient and syncs clientName export', () => {
+      mockState.setClient.mockImplementation((name: string) => {
+        mockState.clientName = name;
+      });
+
+      mod.setClient('claude-desktop');
+
+      expect(mockState.setClient).toHaveBeenCalledWith('claude-desktop');
+      expect(mod.clientName).toBe('claude-desktop');
     });
 
-    it('overwrites a previously set client name', () => {
-      setClient('cursor');
-      setClient('claude-desktop');
-      expect(session.clientName).toBe('claude-desktop');
+    it('handles empty string client name', () => {
+      mockState.setClient.mockImplementation((name: string) => {
+        mockState.clientName = name;
+      });
+
+      mod.setClient('');
+
+      expect(mockState.setClient).toHaveBeenCalledWith('');
+      expect(mod.clientName).toBe('');
     });
 
-    it('accepts an empty string', () => {
-      setClient('');
-      expect(session.clientName).toBe('');
+    it('does not affect other module-level exports', () => {
+      mockState.setClient.mockImplementation((name: string) => {
+        mockState.clientName = name;
+      });
+
+      mod.setClient('cursor');
+
+      expect(mod.sessionTaskType).toBe('coding');
+      expect(mod.heartbeatCount).toBe(0);
+      expect(mod.sessionId).toBe('initial-session-id');
     });
   });
-
-  // ── setTaskType ───────────────────────────────────────────────────────────
 
   describe('setTaskType', () => {
-    it('sets sessionTaskType to the provided value', () => {
-      setTaskType('debugging');
-      expect(session.sessionTaskType).toBe('debugging');
+    it('delegates to state.setTaskType and syncs sessionTaskType export', () => {
+      mockState.setTaskType.mockImplementation((type: string) => {
+        mockState.sessionTaskType = type;
+      });
+
+      mod.setTaskType('debugging');
+
+      expect(mockState.setTaskType).toHaveBeenCalledWith('debugging');
+      expect(mod.sessionTaskType).toBe('debugging');
     });
 
-    it('overwrites a previously set task type', () => {
-      setTaskType('refactoring');
-      setTaskType('testing');
-      expect(session.sessionTaskType).toBe('testing');
+    it('handles empty string task type', () => {
+      mockState.setTaskType.mockImplementation((type: string) => {
+        mockState.sessionTaskType = type;
+      });
+
+      mod.setTaskType('');
+
+      expect(mockState.setTaskType).toHaveBeenCalledWith('');
+      expect(mod.sessionTaskType).toBe('');
     });
 
-    it('accepts an empty string', () => {
-      setTaskType('');
-      expect(session.sessionTaskType).toBe('');
+    it('does not affect other module-level exports', () => {
+      mockState.setTaskType.mockImplementation((type: string) => {
+        mockState.sessionTaskType = type;
+      });
+
+      mod.setTaskType('review');
+
+      expect(mod.clientName).toBe('initial-client');
+      expect(mod.heartbeatCount).toBe(0);
     });
   });
-
-  // ── incrementHeartbeat ────────────────────────────────────────────────────
 
   describe('incrementHeartbeat', () => {
-    it('increments heartbeatCount by 1', () => {
-      expect(session.heartbeatCount).toBe(0);
-      incrementHeartbeat();
-      expect(session.heartbeatCount).toBe(1);
+    it('delegates to state.incrementHeartbeat and syncs heartbeatCount export', () => {
+      mockState.incrementHeartbeat.mockImplementation(() => {
+        mockState.heartbeatCount += 1;
+      });
+
+      mod.incrementHeartbeat();
+
+      expect(mockState.incrementHeartbeat).toHaveBeenCalledOnce();
+      expect(mod.heartbeatCount).toBe(1);
     });
 
-    it('increments cumulatively across multiple calls', () => {
-      incrementHeartbeat();
-      incrementHeartbeat();
-      incrementHeartbeat();
-      expect(session.heartbeatCount).toBe(3);
+    it('correctly tracks multiple heartbeat increments', () => {
+      let count = 0;
+      mockState.incrementHeartbeat.mockImplementation(() => {
+        count += 1;
+        mockState.heartbeatCount = count;
+      });
+
+      mod.incrementHeartbeat();
+      mod.incrementHeartbeat();
+      mod.incrementHeartbeat();
+
+      expect(mockState.incrementHeartbeat).toHaveBeenCalledTimes(3);
+      expect(mod.heartbeatCount).toBe(3);
+    });
+
+    it('does not affect other module-level exports', () => {
+      mockState.incrementHeartbeat.mockImplementation(() => {
+        mockState.heartbeatCount = 1;
+      });
+
+      mod.incrementHeartbeat();
+
+      expect(mod.clientName).toBe('initial-client');
+      expect(mod.sessionRecordCount).toBe(0);
     });
   });
-
-  // ── getSessionDuration ────────────────────────────────────────────────────
 
   describe('getSessionDuration', () => {
-    beforeEach(() => {
-      vi.useFakeTimers();
+    it('delegates to state.getSessionDuration and returns the result', () => {
+      mockState.getSessionDuration.mockReturnValue(45_000);
+
+      const duration = mod.getSessionDuration();
+
+      expect(mockState.getSessionDuration).toHaveBeenCalledOnce();
+      expect(duration).toBe(45_000);
     });
 
-    afterEach(() => {
-      vi.useRealTimers();
+    it('returns zero for a just-started session', () => {
+      mockState.getSessionDuration.mockReturnValue(0);
+
+      expect(mod.getSessionDuration()).toBe(0);
     });
 
-    it('returns 0 immediately after session reset', () => {
-      resetSession();
-      expect(getSessionDuration()).toBe(0);
-    });
+    it('returns the value from state without modifying module-level exports', () => {
+      mockState.getSessionDuration.mockReturnValue(120_000);
 
-    it('returns elapsed time in whole seconds', () => {
-      resetSession();
-      vi.advanceTimersByTime(5000);
-      expect(getSessionDuration()).toBe(5);
-    });
+      const duration = mod.getSessionDuration();
 
-    it('rounds sub-second durations correctly', () => {
-      resetSession();
-      // 2400ms → Math.round(2.4) = 2
-      vi.advanceTimersByTime(2400);
-      expect(getSessionDuration()).toBe(2);
-    });
-
-    it('rounds up when fractional part is >= 0.5 seconds', () => {
-      resetSession();
-      // 2500ms → Math.round(2.5) = 3
-      vi.advanceTimersByTime(2500);
-      expect(getSessionDuration()).toBe(3);
-    });
-
-    it('tracks longer durations correctly', () => {
-      resetSession();
-      // 5 minutes = 300 seconds
-      vi.advanceTimersByTime(300_000);
-      expect(getSessionDuration()).toBe(300);
+      expect(duration).toBe(120_000);
+      // getSessionDuration is a pure read — no sync side-effects
+      expect(mod.sessionStartTime).toBe(1000);
     });
   });
 
-  // ── appendToChain ──────────────���──────────────────────────────────────────
-
   describe('appendToChain', () => {
-    const makeRecord = (hash: string, prevHash: string, type: string = 'heartbeat') => ({
-      id: `r_${hash.slice(0, 12)}`,
-      type,
-      session_id: session.sessionId,
-      timestamp: new Date().toISOString(),
-      data: {},
-      prev_hash: prevHash,
-      hash,
-      signature: 'unsigned',
+    it('delegates to state.appendToChain and returns the chain record', () => {
+      const fakeRecord: ChainRecord = {
+        type: 'session_start',
+        timestamp: '2026-02-15T10:00:00Z',
+        hash: 'abc123',
+        prevHash: 'initial-hash',
+        data: { taskType: 'coding' },
+      } as unknown as ChainRecord;
+
+      mockState.appendToChain.mockImplementation(() => {
+        mockState.chainTipHash = 'abc123';
+        mockState.sessionRecordCount = 1;
+        return fakeRecord;
+      });
+
+      const result = mod.appendToChain('session_start', { taskType: 'coding' });
+
+      expect(mockState.appendToChain).toHaveBeenCalledWith('session_start', {
+        taskType: 'coding',
+      });
+      expect(result).toBe(fakeRecord);
     });
 
-    it('calls buildChainRecord with correct arguments', () => {
-      const record = makeRecord('hash1', 'GENESIS');
-      mockBuildChainRecord.mockReturnValue(record);
+    it('syncs chainTipHash after appending', () => {
+      mockState.appendToChain.mockImplementation(() => {
+        mockState.chainTipHash = 'new-tip-hash-after-append';
+        mockState.sessionRecordCount = 1;
+        return {} as ChainRecord;
+      });
 
-      const data = { count: 1, client: 'vscode' };
-      appendToChain('heartbeat', data);
+      mod.appendToChain('heartbeat', { count: 1 });
 
-      expect(mockBuildChainRecord).toHaveBeenCalledWith(
-        'heartbeat',
-        session.sessionId,
-        data,
-        'GENESIS',
-        null, // signingKey starts as null
+      expect(mod.chainTipHash).toBe('new-tip-hash-after-append');
+    });
+
+    it('syncs sessionRecordCount after appending', () => {
+      mockState.appendToChain.mockImplementation(() => {
+        mockState.chainTipHash = 'hash-1';
+        mockState.sessionRecordCount = 3;
+        return {} as ChainRecord;
+      });
+
+      mod.appendToChain('session_end', { duration: 60_000 });
+
+      expect(mod.sessionRecordCount).toBe(3);
+    });
+
+    it('correctly tracks multiple appends', () => {
+      let recordCount = 0;
+      mockState.appendToChain.mockImplementation(
+        (type: string, _data: Record<string, unknown>) => {
+          recordCount += 1;
+          mockState.chainTipHash = `hash-${recordCount}`;
+          mockState.sessionRecordCount = recordCount;
+          return { type, hash: `hash-${recordCount}` } as unknown as ChainRecord;
+        },
       );
+
+      const r1 = mod.appendToChain('session_start', { taskType: 'coding' });
+      const r2 = mod.appendToChain('heartbeat', { count: 1 });
+      const r3 = mod.appendToChain('session_end', { duration: 5000 });
+
+      expect(mod.chainTipHash).toBe('hash-3');
+      expect(mod.sessionRecordCount).toBe(3);
+      expect((r1 as unknown as { hash: string }).hash).toBe('hash-1');
+      expect((r2 as unknown as { hash: string }).hash).toBe('hash-2');
+      expect((r3 as unknown as { hash: string }).hash).toBe('hash-3');
     });
 
-    it('writes the record as JSON followed by newline to the chain file', () => {
-      const record = makeRecord('hash-abc', 'GENESIS');
-      mockBuildChainRecord.mockReturnValue(record);
+    it('does not affect unrelated module-level exports', () => {
+      mockState.appendToChain.mockImplementation(() => {
+        mockState.chainTipHash = 'updated-hash';
+        mockState.sessionRecordCount = 1;
+        return {} as ChainRecord;
+      });
 
-      appendToChain('session_start', { client: 'cursor' });
+      mod.appendToChain('heartbeat', { count: 1 });
 
-      expect(mockAppendFileSync).toHaveBeenCalledOnce();
-      const [filePath, content, encoding] = mockAppendFileSync.mock.calls[0]!;
-      expect(filePath).toMatch(/\/tmp\/mock-useai\/data\/active\/.+\.jsonl$/);
-      expect(content).toBe(JSON.stringify(record) + '\n');
-      expect(encoding).toBe('utf-8');
+      expect(mod.clientName).toBe('initial-client');
+      expect(mod.heartbeatCount).toBe(0);
+      expect(mod.sessionTaskType).toBe('coding');
+    });
+  });
+
+  describe('initializeKeystore', () => {
+    it('delegates to state.initializeKeystore and syncs signing exports', () => {
+      const fakeKey = { type: 'secret' } as unknown as import('node:crypto').KeyObject;
+      mockState.initializeKeystore.mockImplementation(() => {
+        mockState.signingKey = fakeKey;
+        mockState.signingAvailable = true;
+      });
+
+      mod.initializeKeystore();
+
+      expect(mockState.initializeKeystore).toHaveBeenCalledOnce();
+      expect(mod.signingKey).toBe(fakeKey);
+      expect(mod.signingAvailable).toBe(true);
     });
 
-    it('calls ensureDir before writing', () => {
-      const record = makeRecord('hash-ensure', 'GENESIS');
-      mockBuildChainRecord.mockReturnValue(record);
+    it('handles keystore initialization failure (signingAvailable remains false)', () => {
+      mockState.initializeKeystore.mockImplementation(() => {
+        mockState.signingKey = null;
+        mockState.signingAvailable = false;
+      });
 
-      appendToChain('heartbeat', {});
+      mod.initializeKeystore();
 
-      expect(mockEnsureDir).toHaveBeenCalled();
-      // ensureDir should be called before appendFileSync
-      const ensureDirOrder = mockEnsureDir.mock.invocationCallOrder[0]!;
-      const appendOrder = mockAppendFileSync.mock.invocationCallOrder[0]!;
-      expect(ensureDirOrder).toBeLessThan(appendOrder);
+      expect(mod.signingKey).toBeNull();
+      expect(mod.signingAvailable).toBe(false);
     });
 
-    it('updates chainTipHash to the new record hash', () => {
-      expect(session.chainTipHash).toBe('GENESIS');
+    it('does not affect unrelated module-level exports', () => {
+      mockState.initializeKeystore.mockImplementation(() => {
+        mockState.signingKey = null;
+        mockState.signingAvailable = true;
+      });
 
-      const record = makeRecord('first-hash', 'GENESIS');
-      mockBuildChainRecord.mockReturnValue(record);
-      appendToChain('session_start', {});
+      mod.initializeKeystore();
 
-      expect(session.chainTipHash).toBe('first-hash');
+      expect(mod.clientName).toBe('initial-client');
+      expect(mod.heartbeatCount).toBe(0);
+      expect(mod.chainTipHash).toBe('initial-hash');
+    });
+  });
+
+  describe('cross-function interactions', () => {
+    it('resetSession clears state set by setClient and setTaskType', () => {
+      mockState.setClient.mockImplementation((name: string) => {
+        mockState.clientName = name;
+      });
+      mockState.setTaskType.mockImplementation((type: string) => {
+        mockState.sessionTaskType = type;
+      });
+      mockState.reset.mockImplementation(() => {
+        mockState.sessionStartTime = 3000;
+        mockState.sessionId = 'fresh-session';
+        mockState.heartbeatCount = 0;
+        mockState.sessionRecordCount = 0;
+        mockState.clientName = '';
+        mockState.sessionTaskType = '';
+        mockState.chainTipHash = '';
+        mockState.signingKey = null;
+        mockState.signingAvailable = false;
+      });
+
+      mod.setClient('vscode');
+      mod.setTaskType('testing');
+      expect(mod.clientName).toBe('vscode');
+      expect(mod.sessionTaskType).toBe('testing');
+
+      mod.resetSession();
+
+      expect(mod.clientName).toBe('');
+      expect(mod.sessionTaskType).toBe('');
+      expect(mod.sessionId).toBe('fresh-session');
+      expect(mod.sessionStartTime).toBe(3000);
     });
 
-    it('increments sessionRecordCount', () => {
-      expect(session.sessionRecordCount).toBe(0);
+    it('appendToChain after incrementHeartbeat preserves heartbeat count', () => {
+      let hbCount = 0;
+      mockState.incrementHeartbeat.mockImplementation(() => {
+        hbCount += 1;
+        mockState.heartbeatCount = hbCount;
+      });
+      mockState.appendToChain.mockImplementation(() => {
+        mockState.chainTipHash = 'post-append-hash';
+        mockState.sessionRecordCount = 1;
+        return {} as ChainRecord;
+      });
 
-      mockBuildChainRecord.mockReturnValue(makeRecord('h1', 'GENESIS'));
-      appendToChain('session_start', {});
-      expect(session.sessionRecordCount).toBe(1);
+      mod.incrementHeartbeat();
+      mod.incrementHeartbeat();
+      mod.appendToChain('heartbeat', { count: 2 });
 
-      mockBuildChainRecord.mockReturnValue(makeRecord('h2', 'h1'));
-      appendToChain('heartbeat', {});
-      expect(session.sessionRecordCount).toBe(2);
-    });
-
-    it('returns the chain record', () => {
-      const record = makeRecord('returned-hash', 'GENESIS', 'milestone');
-      mockBuildChainRecord.mockReturnValue(record);
-
-      const result = appendToChain('milestone', { description: 'first commit' });
-
-      expect(result).toEqual(record);
-    });
-
-    it('chains records correctly by passing updated prevHash', () => {
-      const record1 = makeRecord('hash-one', 'GENESIS');
-      mockBuildChainRecord.mockReturnValue(record1);
-      appendToChain('session_start', {});
-
-      const record2 = makeRecord('hash-two', 'hash-one');
-      mockBuildChainRecord.mockReturnValue(record2);
-      appendToChain('heartbeat', { count: 1 });
-
-      // Second call should use the updated chainTipHash from record1
-      expect(mockBuildChainRecord).toHaveBeenCalledTimes(2);
-      const secondCallArgs = mockBuildChainRecord.mock.calls[1]!;
-      expect(secondCallArgs[3]).toBe('hash-one'); // prevHash argument
-    });
-
-    it('uses the current sessionId for the chain file path', () => {
-      const currentSessionId = session.sessionId;
-      const record = makeRecord('hash-path', 'GENESIS');
-      mockBuildChainRecord.mockReturnValue(record);
-
-      appendToChain('heartbeat', {});
-
-      const filePath = mockAppendFileSync.mock.calls[0]![0] as string;
-      expect(filePath).toContain(currentSessionId);
-      expect(filePath).toMatch(/\.jsonl$/);
-    });
-
-    it('handles multiple record types in sequence', () => {
-      const types: Array<'session_start' | 'heartbeat' | 'session_end' | 'milestone'> = [
-        'session_start',
-        'heartbeat',
-        'milestone',
-        'session_end',
-      ];
-
-      let prevHash = 'GENESIS';
-      for (const type of types) {
-        const hash = `hash-${type}`;
-        const record = makeRecord(hash, prevHash, type);
-        mockBuildChainRecord.mockReturnValue(record);
-        appendToChain(type, { event: type });
-        prevHash = hash;
-      }
-
-      expect(mockBuildChainRecord).toHaveBeenCalledTimes(4);
-      expect(session.sessionRecordCount).toBe(4);
-      expect(session.chainTipHash).toBe('hash-session_end');
+      expect(mod.heartbeatCount).toBe(2);
+      expect(mod.chainTipHash).toBe('post-append-hash');
+      expect(mod.sessionRecordCount).toBe(1);
     });
   });
 });

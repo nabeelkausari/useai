@@ -12,7 +12,3 @@ export function clearToken(): void {
   if (typeof window === "undefined") return;
   localStorage.removeItem("useai_token");
 }
-
-export function isAuthenticated(): boolean {
-  return getToken() !== null;
-}

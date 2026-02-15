@@ -5,12 +5,14 @@ import * as bcrypt from 'bcryptjs';
 import { DRIZZLE } from '../database/database.provider';
 import type { DrizzleDB } from '../database/database.provider';
 import * as schema from '../database/schema';
+import { EmailService } from '../email/email.service';
 
 @Injectable()
 export class AuthService {
   constructor(
     @Inject(DRIZZLE) private readonly db: DrizzleDB,
     private readonly jwtService: JwtService,
+    private readonly emailService: EmailService,
   ) {}
 
   async sendOtp(email: string): Promise<void> {
@@ -24,8 +26,9 @@ export class AuthService {
       expiresAt,
     });
 
-    // In production, send email. For dev, log the code.
+    // Send OTP via email (falls back to logging if RESEND_API_KEY not set)
     console.log(`[DEV] OTP for ${email}: ${code}`);
+    await this.emailService.sendOtpEmail({ email, code, expiryMinutes: 10 });
   }
 
   async verifyOtp(email: string, code: string) {

@@ -1,5 +1,5 @@
-import { vi, describe, it, expect, beforeEach } from 'vitest';
-import type { UseaiConfig } from '@useai/shared/types';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { getConfig, saveConfig, updateConfig } from './config.service';
 
 vi.mock('@useai/shared/utils', () => ({
   readJson: vi.fn(),
@@ -7,25 +7,19 @@ vi.mock('@useai/shared/utils', () => ({
 }));
 
 vi.mock('@useai/shared/constants', () => ({
-  CONFIG_FILE: '/mock/home/.useai/config.json',
+  CONFIG_FILE: '/mock/path/config.json',
   DEFAULT_CONFIG: {
-    milestone_tracking: true,
-    auto_sync: true,
+    enabled: true,
+    api_url: 'https://api.useai.dev',
   },
   DEFAULT_SYNC_INTERVAL_HOURS: 24,
 }));
 
 import { readJson, writeJson } from '@useai/shared/utils';
-import { getConfig, saveConfig, updateConfig } from './config.service';
+import { CONFIG_FILE } from '@useai/shared/constants';
 
 const mockedReadJson = vi.mocked(readJson);
 const mockedWriteJson = vi.mocked(writeJson);
-
-const DEFAULT_USEAI_CONFIG: UseaiConfig = {
-  milestone_tracking: true,
-  auto_sync: true,
-  sync_interval_hours: 24,
-};
 
 describe('config.service', () => {
   beforeEach(() => {
@@ -33,263 +27,214 @@ describe('config.service', () => {
   });
 
   describe('getConfig', () => {
-    it('returns the default config when the config file is missing', () => {
-      mockedReadJson.mockReturnValue(DEFAULT_USEAI_CONFIG);
+    it('returns default config when no config file exists', () => {
+      const defaultConfig = {
+        enabled: true,
+        api_url: 'https://api.useai.dev',
+        sync_interval_hours: 24,
+      };
+      mockedReadJson.mockReturnValue(defaultConfig);
 
-      const config = getConfig();
+      const result = getConfig();
 
-      expect(mockedReadJson).toHaveBeenCalledWith(
-        '/mock/home/.useai/config.json',
-        expect.objectContaining({
-          milestone_tracking: true,
-          auto_sync: true,
-          sync_interval_hours: 24,
-        }),
-      );
-      expect(config).toEqual({
-        milestone_tracking: true,
-        auto_sync: true,
+      expect(mockedReadJson).toHaveBeenCalledWith(CONFIG_FILE, expect.objectContaining({
+        enabled: true,
+        api_url: 'https://api.useai.dev',
+        sync_interval_hours: 24,
+      }));
+      expect(result).toEqual(defaultConfig);
+    });
+
+    it('returns stored config when config file exists with custom values', () => {
+      const storedConfig = {
+        enabled: false,
+        api_url: 'https://custom.api.dev',
+        sync_interval_hours: 12,
+      };
+      mockedReadJson.mockReturnValue(storedConfig);
+
+      const result = getConfig();
+
+      expect(result).toEqual(storedConfig);
+      expect(result.sync_interval_hours).toBe(12);
+      expect(result.enabled).toBe(false);
+    });
+
+    it('passes the CONFIG_FILE path and default config to readJson', () => {
+      mockedReadJson.mockReturnValue({
+        enabled: true,
+        api_url: 'https://api.useai.dev',
         sync_interval_hours: 24,
       });
-    });
-
-    it('returns persisted config when the config file exists', () => {
-      const savedConfig: UseaiConfig = {
-        milestone_tracking: false,
-        auto_sync: true,
-        sync_interval_hours: 12,
-        auth: {
-          token: 'tok_abc123',
-          user: { id: 'usr_001', email: 'dev@useai.dev' },
-        },
-        last_sync_at: '2026-02-14T10:30:00Z',
-      };
-      mockedReadJson.mockReturnValue(savedConfig);
-
-      const config = getConfig();
-
-      expect(config).toEqual(savedConfig);
-      expect(config.auth?.token).toBe('tok_abc123');
-      expect(config.milestone_tracking).toBe(false);
-      expect(config.sync_interval_hours).toBe(12);
-    });
-
-    it('passes the CONFIG_FILE path and default fallback to readJson', () => {
-      mockedReadJson.mockReturnValue(DEFAULT_USEAI_CONFIG);
 
       getConfig();
 
       expect(mockedReadJson).toHaveBeenCalledTimes(1);
-      const [path, fallback] = mockedReadJson.mock.calls[0];
-      expect(path).toBe('/mock/home/.useai/config.json');
-      expect(fallback).toEqual({
-        milestone_tracking: true,
-        auto_sync: true,
+      expect(mockedReadJson.mock.calls[0][0]).toBe('/mock/path/config.json');
+      expect(mockedReadJson.mock.calls[0][1]).toEqual(expect.objectContaining({
         sync_interval_hours: 24,
-      });
+      }));
     });
   });
 
   describe('saveConfig', () => {
-    it('persists the full config to the CONFIG_FILE path', () => {
-      const config: UseaiConfig = {
-        milestone_tracking: true,
-        auto_sync: false,
-        sync_interval_hours: 48,
-        auth: {
-          token: 'tok_xyz789',
-          user: { id: 'usr_002', email: 'admin@useai.dev', username: 'admin' },
-        },
-      };
-
-      saveConfig(config);
-
-      expect(mockedWriteJson).toHaveBeenCalledTimes(1);
-      expect(mockedWriteJson).toHaveBeenCalledWith(
-        '/mock/home/.useai/config.json',
-        config,
-      );
-    });
-
-    it('persists a minimal config without optional fields', () => {
-      const config: UseaiConfig = {
-        milestone_tracking: true,
-        auto_sync: true,
+    it('writes config to the CONFIG_FILE path', () => {
+      const config = {
+        enabled: true,
+        api_url: 'https://api.useai.dev',
         sync_interval_hours: 24,
       };
 
-      saveConfig(config);
+      saveConfig(config as any);
 
-      expect(mockedWriteJson).toHaveBeenCalledWith(
-        '/mock/home/.useai/config.json',
-        {
-          milestone_tracking: true,
-          auto_sync: true,
-          sync_interval_hours: 24,
-        },
-      );
+      expect(mockedWriteJson).toHaveBeenCalledTimes(1);
+      expect(mockedWriteJson).toHaveBeenCalledWith('/mock/path/config.json', config);
     });
 
-    it('persists config with all optional fields populated', () => {
-      const config: UseaiConfig = {
-        milestone_tracking: false,
-        auto_sync: false,
+    it('writes config with custom values', () => {
+      const customConfig = {
+        enabled: false,
+        api_url: 'https://staging.api.dev',
         sync_interval_hours: 6,
-        auth: {
-          token: 'tok_full',
-          user: { id: 'usr_003', email: 'full@useai.dev', username: 'fulluser' },
-        },
-        last_sync_at: '2026-02-15T08:00:00Z',
+        extra_field: 'custom_value',
       };
 
-      saveConfig(config);
+      saveConfig(customConfig as any);
 
-      const writtenConfig = mockedWriteJson.mock.calls[0][1] as UseaiConfig;
-      expect(writtenConfig.auth?.user.username).toBe('fulluser');
-      expect(writtenConfig.last_sync_at).toBe('2026-02-15T08:00:00Z');
-      expect(writtenConfig.sync_interval_hours).toBe(6);
+      expect(mockedWriteJson).toHaveBeenCalledWith('/mock/path/config.json', customConfig);
+    });
+
+    it('calls writeJson exactly once per invocation', () => {
+      const config = {
+        enabled: true,
+        api_url: 'https://api.useai.dev',
+        sync_interval_hours: 48,
+      };
+
+      saveConfig(config as any);
+      saveConfig(config as any);
+
+      expect(mockedWriteJson).toHaveBeenCalledTimes(2);
     });
   });
 
   describe('updateConfig', () => {
-    it('merges partial updates with the existing config', () => {
-      mockedReadJson.mockReturnValue({
-        milestone_tracking: true,
-        auto_sync: true,
+    it('merges partial updates with existing config', () => {
+      const existingConfig = {
+        enabled: true,
+        api_url: 'https://api.useai.dev',
         sync_interval_hours: 24,
-      });
+      };
+      mockedReadJson.mockReturnValue(existingConfig);
 
-      const result = updateConfig({ auto_sync: false });
+      const result = updateConfig({ sync_interval_hours: 12 } as any);
 
       expect(result).toEqual({
-        milestone_tracking: true,
-        auto_sync: false,
-        sync_interval_hours: 24,
+        enabled: true,
+        api_url: 'https://api.useai.dev',
+        sync_interval_hours: 12,
       });
     });
 
     it('saves the merged config to disk', () => {
-      mockedReadJson.mockReturnValue({
-        milestone_tracking: true,
-        auto_sync: true,
+      const existingConfig = {
+        enabled: true,
+        api_url: 'https://api.useai.dev',
+        sync_interval_hours: 24,
+      };
+      mockedReadJson.mockReturnValue(existingConfig);
+
+      updateConfig({ enabled: false } as any);
+
+      expect(mockedWriteJson).toHaveBeenCalledWith('/mock/path/config.json', {
+        enabled: false,
+        api_url: 'https://api.useai.dev',
         sync_interval_hours: 24,
       });
-
-      updateConfig({ sync_interval_hours: 12 });
-
-      expect(mockedWriteJson).toHaveBeenCalledTimes(1);
-      expect(mockedWriteJson).toHaveBeenCalledWith(
-        '/mock/home/.useai/config.json',
-        {
-          milestone_tracking: true,
-          auto_sync: true,
-          sync_interval_hours: 12,
-        },
-      );
     });
 
-    it('adds new optional fields to an existing config', () => {
-      mockedReadJson.mockReturnValue({
-        milestone_tracking: true,
-        auto_sync: true,
+    it('returns the fully merged config object', () => {
+      const existingConfig = {
+        enabled: true,
+        api_url: 'https://api.useai.dev',
         sync_interval_hours: 24,
-      });
+      };
+      mockedReadJson.mockReturnValue(existingConfig);
 
       const result = updateConfig({
-        auth: {
-          token: 'tok_new',
-          user: { id: 'usr_010', email: 'new@useai.dev' },
-        },
-        last_sync_at: '2026-02-15T12:00:00Z',
-      });
+        api_url: 'https://new-api.useai.dev',
+        sync_interval_hours: 48,
+      } as any);
 
-      expect(result.auth?.token).toBe('tok_new');
-      expect(result.auth?.user.email).toBe('new@useai.dev');
-      expect(result.last_sync_at).toBe('2026-02-15T12:00:00Z');
-      expect(result.milestone_tracking).toBe(true);
-      expect(result.sync_interval_hours).toBe(24);
+      expect(result.api_url).toBe('https://new-api.useai.dev');
+      expect(result.sync_interval_hours).toBe(48);
+      expect(result.enabled).toBe(true);
     });
 
-    it('overwrites existing nested fields with update values', () => {
-      mockedReadJson.mockReturnValue({
-        milestone_tracking: true,
-        auto_sync: true,
+    it('overrides existing values when updates contain the same keys', () => {
+      const existingConfig = {
+        enabled: true,
+        api_url: 'https://api.useai.dev',
         sync_interval_hours: 24,
-        auth: {
-          token: 'tok_old',
-          user: { id: 'usr_010', email: 'old@useai.dev' },
-        },
-      });
+      };
+      mockedReadJson.mockReturnValue(existingConfig);
 
       const result = updateConfig({
-        auth: {
-          token: 'tok_refreshed',
-          user: { id: 'usr_010', email: 'old@useai.dev', username: 'updateduser' },
-        },
-      });
-
-      expect(result.auth?.token).toBe('tok_refreshed');
-      expect(result.auth?.user.username).toBe('updateduser');
-    });
-
-    it('applies multiple field updates simultaneously', () => {
-      mockedReadJson.mockReturnValue({
-        milestone_tracking: true,
-        auto_sync: true,
-        sync_interval_hours: 24,
-      });
-
-      const result = updateConfig({
-        milestone_tracking: false,
-        auto_sync: false,
+        enabled: false,
+        api_url: 'https://override.api.dev',
         sync_interval_hours: 1,
-      });
+      } as any);
 
       expect(result).toEqual({
-        milestone_tracking: false,
-        auto_sync: false,
+        enabled: false,
+        api_url: 'https://override.api.dev',
         sync_interval_hours: 1,
       });
-      expect(mockedWriteJson).toHaveBeenCalledWith(
-        '/mock/home/.useai/config.json',
-        {
-          milestone_tracking: false,
-          auto_sync: false,
-          sync_interval_hours: 1,
-        },
-      );
     });
 
-    it('returns the updated config object', () => {
-      mockedReadJson.mockReturnValue({
-        milestone_tracking: true,
-        auto_sync: true,
+    it('handles empty updates object by returning existing config unchanged', () => {
+      const existingConfig = {
+        enabled: true,
+        api_url: 'https://api.useai.dev',
         sync_interval_hours: 24,
-      });
-
-      const result = updateConfig({ sync_interval_hours: 48 });
-
-      expect(result.sync_interval_hours).toBe(48);
-      expect(result.milestone_tracking).toBe(true);
-      expect(result.auto_sync).toBe(true);
-    });
-
-    it('handles empty updates by returning the existing config unchanged', () => {
-      const existingConfig: UseaiConfig = {
-        milestone_tracking: false,
-        auto_sync: true,
-        sync_interval_hours: 8,
-        last_sync_at: '2026-02-10T00:00:00Z',
       };
       mockedReadJson.mockReturnValue(existingConfig);
 
       const result = updateConfig({});
 
       expect(result).toEqual(existingConfig);
-      expect(mockedWriteJson).toHaveBeenCalledWith(
-        '/mock/home/.useai/config.json',
-        existingConfig,
-      );
+      expect(mockedWriteJson).toHaveBeenCalledWith('/mock/path/config.json', existingConfig);
+    });
+
+    it('reads the current config before applying updates', () => {
+      mockedReadJson.mockReturnValue({
+        enabled: true,
+        api_url: 'https://api.useai.dev',
+        sync_interval_hours: 24,
+      });
+
+      updateConfig({ sync_interval_hours: 6 } as any);
+
+      expect(mockedReadJson).toHaveBeenCalledBefore(mockedWriteJson);
+    });
+
+    it('preserves fields not included in the partial update', () => {
+      const existingConfig = {
+        enabled: true,
+        api_url: 'https://api.useai.dev',
+        sync_interval_hours: 24,
+        custom_setting: 'preserved_value',
+      };
+      mockedReadJson.mockReturnValue(existingConfig);
+
+      const result = updateConfig({ enabled: false } as any);
+
+      expect(result).toEqual({
+        enabled: false,
+        api_url: 'https://api.useai.dev',
+        sync_interval_hours: 24,
+        custom_setting: 'preserved_value',
+      });
     });
   });
 });

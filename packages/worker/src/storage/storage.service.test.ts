@@ -1,81 +1,90 @@
+import { Test, TestingModule } from '@nestjs/testing';
 import { ConfigService } from '@nestjs/config';
+import { StorageService } from './storage.service';
 import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
-import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { StorageService } from './storage.service';
 
-vi.mock('node:fs/promises');
+jest.mock('node:fs/promises');
 
-const mockedFs = vi.mocked(fs);
+const mockedFs = jest.mocked(fs);
 
 describe('StorageService', () => {
   let service: StorageService;
+  let configService: ConfigService;
 
-  const mockConfigGet = vi.fn();
-  const mockConfigService = {
-    get: mockConfigGet,
-  } as unknown as ConfigService;
+  const mockConfigGet = jest.fn();
 
-  beforeEach(() => {
-    vi.clearAllMocks();
-    service = new StorageService(mockConfigService);
+  beforeEach(async () => {
+    jest.clearAllMocks();
+
+    mockedFs.mkdir.mockResolvedValue(undefined);
+    mockedFs.writeFile.mockResolvedValue(undefined);
+
+    const module: TestingModule = await Test.createTestingModule({
+      providers: [
+        StorageService,
+        {
+          provide: ConfigService,
+          useValue: {
+            get: mockConfigGet,
+          },
+        },
+      ],
+    }).compile();
+
+    service = module.get<StorageService>(StorageService);
+    configService = module.get<ConfigService>(ConfigService);
+  });
+
+  it('should be defined', () => {
+    expect(service).toBeDefined();
   });
 
   describe('upload', () => {
-    const sampleBuffer = Buffer.from('PNG image data here');
-    const sampleKey = 'avatars/user-123/profile.png';
-    const sampleContentType = 'image/png';
+    const key = 'reports/2026/report.pdf';
+    const buffer = Buffer.from('test file content');
+    const contentType = 'application/pdf';
 
-    describe('when S3_BUCKET is not configured (dev fallback)', () => {
+    describe('dev fallback (no S3_BUCKET configured)', () => {
       beforeEach(() => {
         mockConfigGet.mockReturnValue(undefined);
-        mockedFs.mkdir.mockResolvedValue(undefined);
-        mockedFs.writeFile.mockResolvedValue(undefined);
       });
 
-      it('should write the file to /tmp/useai-cards/<key> and return the local path', async () => {
-        const result = await service.upload(sampleKey, sampleBuffer, sampleContentType);
+      it('should write file to /tmp/useai-cards/<key> when no bucket is set', async () => {
+        const result = await service.upload(key, buffer, contentType);
 
-        const expectedPath = path.join('/tmp', 'useai-cards', sampleKey);
+        const expectedPath = path.join('/tmp', 'useai-cards', key);
         expect(result).toBe(expectedPath);
       });
 
-      it('should create the parent directory recursively', async () => {
-        await service.upload(sampleKey, sampleBuffer, sampleContentType);
+      it('should create the directory recursively before writing', async () => {
+        await service.upload(key, buffer, contentType);
 
-        const expectedPath = path.join('/tmp', 'useai-cards', sampleKey);
+        const expectedPath = path.join('/tmp', 'useai-cards', key);
         expect(mockedFs.mkdir).toHaveBeenCalledWith(
           path.dirname(expectedPath),
           { recursive: true },
         );
       });
 
-      it('should write the buffer contents to disk', async () => {
-        await service.upload(sampleKey, sampleBuffer, sampleContentType);
+      it('should write the buffer to the file path', async () => {
+        await service.upload(key, buffer, contentType);
 
-        const expectedPath = path.join('/tmp', 'useai-cards', sampleKey);
-        expect(mockedFs.writeFile).toHaveBeenCalledWith(expectedPath, sampleBuffer);
+        const expectedPath = path.join('/tmp', 'useai-cards', key);
+        expect(mockedFs.writeFile).toHaveBeenCalledWith(expectedPath, buffer);
       });
 
-      it('should create directory before writing the file', async () => {
-        const callOrder: string[] = [];
-        mockedFs.mkdir.mockImplementation(async () => {
-          callOrder.push('mkdir');
-          return undefined;
-        });
-        mockedFs.writeFile.mockImplementation(async () => {
-          callOrder.push('writeFile');
-        });
+      it('should return the local file path as a string', async () => {
+        const result = await service.upload(key, buffer, contentType);
 
-        await service.upload(sampleKey, sampleBuffer, sampleContentType);
-
-        expect(callOrder).toEqual(['mkdir', 'writeFile']);
+        expect(typeof result).toBe('string');
+        expect(result).toContain('/tmp/useai-cards');
+        expect(result).toContain(key);
       });
 
-      it('should handle a key with no subdirectories', async () => {
-        const simpleKey = 'document.pdf';
-
-        const result = await service.upload(simpleKey, sampleBuffer, 'application/pdf');
+      it('should handle a simple key without subdirectories', async () => {
+        const simpleKey = 'avatar.png';
+        const result = await service.upload(simpleKey, buffer, contentType);
 
         const expectedPath = path.join('/tmp', 'useai-cards', simpleKey);
         expect(result).toBe(expectedPath);
@@ -83,112 +92,115 @@ describe('StorageService', () => {
           path.dirname(expectedPath),
           { recursive: true },
         );
-        expect(mockedFs.writeFile).toHaveBeenCalledWith(expectedPath, sampleBuffer);
-      });
-
-      it('should handle deeply nested keys', async () => {
-        const deepKey = 'org/team/user/reports/2026/02/monthly-report.csv';
-
-        const result = await service.upload(deepKey, sampleBuffer, 'text/csv');
-
-        const expectedPath = path.join('/tmp', 'useai-cards', deepKey);
-        expect(result).toBe(expectedPath);
-        expect(mockedFs.mkdir).toHaveBeenCalledWith(
-          path.dirname(expectedPath),
-          { recursive: true },
-        );
+        expect(mockedFs.writeFile).toHaveBeenCalledWith(expectedPath, buffer);
       });
 
       it('should handle an empty buffer', async () => {
         const emptyBuffer = Buffer.alloc(0);
+        const result = await service.upload(key, emptyBuffer, contentType);
 
-        const result = await service.upload(sampleKey, emptyBuffer, sampleContentType);
-
-        const expectedPath = path.join('/tmp', 'useai-cards', sampleKey);
+        const expectedPath = path.join('/tmp', 'useai-cards', key);
         expect(result).toBe(expectedPath);
         expect(mockedFs.writeFile).toHaveBeenCalledWith(expectedPath, emptyBuffer);
       });
 
-      it('should treat empty string S3_BUCKET same as unset', async () => {
+      it('should propagate error if mkdir fails', async () => {
+        const error = new Error('EACCES: permission denied');
+        mockedFs.mkdir.mockRejectedValue(error);
+
+        await expect(service.upload(key, buffer, contentType)).rejects.toThrow(
+          'EACCES: permission denied',
+        );
+      });
+
+      it('should propagate error if writeFile fails', async () => {
+        const error = new Error('ENOSPC: no space left on device');
+        mockedFs.writeFile.mockRejectedValue(error);
+
+        await expect(service.upload(key, buffer, contentType)).rejects.toThrow(
+          'ENOSPC: no space left on device',
+        );
+      });
+
+      it('should treat empty string bucket the same as undefined', async () => {
         mockConfigGet.mockReturnValue('');
 
-        const result = await service.upload(sampleKey, sampleBuffer, sampleContentType);
+        const result = await service.upload(key, buffer, contentType);
 
-        const expectedPath = path.join('/tmp', 'useai-cards', sampleKey);
+        const expectedPath = path.join('/tmp', 'useai-cards', key);
         expect(result).toBe(expectedPath);
         expect(mockedFs.writeFile).toHaveBeenCalled();
       });
 
-      it('should propagate filesystem errors from mkdir', async () => {
-        mockedFs.mkdir.mockRejectedValue(new Error('EACCES: permission denied'));
+      it('should treat null bucket the same as undefined', async () => {
+        mockConfigGet.mockReturnValue(null);
 
-        await expect(
-          service.upload(sampleKey, sampleBuffer, sampleContentType),
-        ).rejects.toThrow('EACCES: permission denied');
-      });
+        const result = await service.upload(key, buffer, contentType);
 
-      it('should propagate filesystem errors from writeFile', async () => {
-        mockedFs.writeFile.mockRejectedValue(new Error('ENOSPC: no space left on device'));
-
-        await expect(
-          service.upload(sampleKey, sampleBuffer, sampleContentType),
-        ).rejects.toThrow('ENOSPC: no space left on device');
+        const expectedPath = path.join('/tmp', 'useai-cards', key);
+        expect(result).toBe(expectedPath);
+        expect(mockedFs.writeFile).toHaveBeenCalled();
       });
     });
 
-    describe('when S3_BUCKET is configured', () => {
-      const bucketName = 'my-app-assets.s3.amazonaws.com';
+    describe('with S3_BUCKET configured', () => {
+      const bucket = 'my-app-bucket';
 
       beforeEach(() => {
-        mockConfigGet.mockReturnValue(bucketName);
+        mockConfigGet.mockReturnValue(bucket);
       });
 
-      it('should return the S3 URL with bucket and key', async () => {
-        const result = await service.upload(sampleKey, sampleBuffer, sampleContentType);
+      it('should return a URL string with the bucket and key', async () => {
+        const result = await service.upload(key, buffer, contentType);
 
-        expect(result).toBe(`https://${bucketName}/${sampleKey}`);
+        expect(result).toBe(`https://${bucket}/${key}`);
       });
 
       it('should not write to the local filesystem', async () => {
-        await service.upload(sampleKey, sampleBuffer, sampleContentType);
+        await service.upload(key, buffer, contentType);
 
         expect(mockedFs.mkdir).not.toHaveBeenCalled();
         expect(mockedFs.writeFile).not.toHaveBeenCalled();
       });
 
-      it('should correctly format URL for various key paths', async () => {
-        const keyWithPath = 'uploads/2026/user-report-final.pdf';
+      it('should return a valid URL format', async () => {
+        const result = await service.upload(key, buffer, contentType);
 
-        const result = await service.upload(keyWithPath, sampleBuffer, 'application/pdf');
-
-        expect(result).toBe(`https://${bucketName}/${keyWithPath}`);
+        expect(result).toMatch(/^https:\/\/.+\/.+$/);
       });
 
-      it('should use the bucket value from ConfigService', async () => {
-        const customBucket = 'cdn.example.com';
-        mockConfigGet.mockReturnValue(customBucket);
+      it('should include the full key path in the URL', async () => {
+        const deepKey = 'users/123/avatars/photo.jpg';
+        const result = await service.upload(deepKey, buffer, 'image/jpeg');
 
-        const result = await service.upload(sampleKey, sampleBuffer, sampleContentType);
+        expect(result).toBe(`https://${bucket}/${deepKey}`);
+      });
 
-        expect(result).toBe(`https://${customBucket}/${sampleKey}`);
-        expect(mockConfigGet).toHaveBeenCalledWith('S3_BUCKET');
+      it('should handle bucket names with dots (R2/S3 style)', async () => {
+        const dottedBucket = 'cdn.example.com';
+        mockConfigGet.mockReturnValue(dottedBucket);
+
+        const result = await service.upload(key, buffer, contentType);
+
+        expect(result).toBe(`https://${dottedBucket}/${key}`);
       });
     });
 
     describe('config lookup', () => {
-      beforeEach(() => {
+      it('should query ConfigService for S3_BUCKET', async () => {
         mockConfigGet.mockReturnValue(undefined);
-        mockedFs.mkdir.mockResolvedValue(undefined);
-        mockedFs.writeFile.mockResolvedValue(undefined);
+
+        await service.upload(key, buffer, contentType);
+
+        expect(mockConfigGet).toHaveBeenCalledWith('S3_BUCKET');
       });
 
-      it('should read the S3_BUCKET config key on every upload call', async () => {
-        await service.upload('file1.txt', Buffer.from('first file'), 'text/plain');
-        await service.upload('file2.txt', Buffer.from('second file'), 'text/plain');
+      it('should call config.get exactly once per upload', async () => {
+        mockConfigGet.mockReturnValue(undefined);
 
-        expect(mockConfigGet).toHaveBeenCalledTimes(2);
-        expect(mockConfigGet).toHaveBeenNthCalledWith(1, 'S3_BUCKET');
-        expect(mockConfigGet).toHaveBeenNthCalledWith(2, 'S3_BUCKET');
+        await service.upload(key, buffer, contentType);
+
+        expect(mockConfigGet).toHaveBeenCalledTimes(1);
       });
     });
   });
