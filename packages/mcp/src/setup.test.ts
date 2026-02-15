@@ -1,16 +1,28 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import type { AiTool } from './tools.js';
+import type { AiTool, ConfigFormat } from './tools.js';
 
 // Mock the tools module
 vi.mock('./tools.js', () => ({
   AI_TOOLS: [] as AiTool[],
   resolveTools: vi.fn(),
+  MCP_HTTP_URL: 'http://127.0.0.1:19200/mcp',
   USEAI_INSTRUCTIONS_TEXT: 'mock instructions text',
 }));
 
 // Mock inquirer prompts
 vi.mock('@inquirer/prompts', () => ({
   checkbox: vi.fn(),
+}));
+
+// Mock @useai/shared daemon functions
+vi.mock('@useai/shared', () => ({
+  DAEMON_PORT: 19200,
+  ensureDaemon: vi.fn(async () => true),
+  killDaemon: vi.fn(async () => {}),
+  installAutostart: vi.fn(),
+  removeAutostart: vi.fn(),
+  isAutostartInstalled: vi.fn(() => false),
+  detectPlatform: vi.fn(() => 'macos'),
 }));
 
 // Mock chalk to pass-through strings for easier assertion
@@ -36,15 +48,19 @@ vi.mock('chalk', () => {
 import { runSetup } from './setup.js';
 import { AI_TOOLS, resolveTools } from './tools.js';
 import { checkbox } from '@inquirer/prompts';
+import { ensureDaemon, killDaemon, installAutostart, removeAutostart, isAutostartInstalled } from '@useai/shared';
 
 function createMockTool(overrides: Partial<AiTool> = {}): AiTool {
   return {
     id: 'claude',
     name: 'Claude Code',
+    configFormat: 'standard' as ConfigFormat,
+    supportsUrl: true,
     detect: vi.fn(() => true),
     isConfigured: vi.fn(() => false),
     getConfigPath: vi.fn(() => '/home/user/.config/claude/config.json'),
     install: vi.fn(),
+    installHttp: vi.fn(),
     remove: vi.fn(),
     getManualHint: vi.fn(() => null),
     ...overrides,
@@ -59,6 +75,12 @@ describe('setup', () => {
     // Default: AI_TOOLS is empty, resolveTools returns nothing
     (AI_TOOLS as AiTool[]).length = 0;
     vi.mocked(resolveTools).mockReturnValue({ matched: [], unmatched: [] });
+    // Default: daemon starts successfully
+    vi.mocked(ensureDaemon).mockResolvedValue(true);
+    vi.mocked(killDaemon).mockResolvedValue();
+    vi.mocked(installAutostart).mockImplementation(() => {});
+    vi.mocked(removeAutostart).mockImplementation(() => {});
+    vi.mocked(isAutostartInstalled).mockReturnValue(false);
   });
 
   afterEach(() => {
@@ -217,10 +239,147 @@ describe('setup', () => {
       const output = consoleSpy.mock.calls.map((c) => c[0]).join('\n');
       expect(output).toContain('Permission denied');
     });
+
+    it('stops daemon and removes autostart on --remove', async () => {
+      vi.mocked(isAutostartInstalled).mockReturnValue(true);
+      const tool = createMockTool({ isConfigured: vi.fn(() => true) });
+      (AI_TOOLS as AiTool[]).push(tool);
+
+      await runSetup(['--remove', '-y']);
+
+      expect(killDaemon).toHaveBeenCalled();
+      expect(removeAutostart).toHaveBeenCalled();
+    });
   });
 
-  describe('default install flow', () => {
-    it('triggers installFlow when no special flags are given', async () => {
+  describe('default daemon-first install flow', () => {
+    it('calls ensureDaemon when no special flags are given', async () => {
+      const tool = createMockTool({
+        detect: vi.fn(() => true),
+        isConfigured: vi.fn(() => false),
+      });
+      (AI_TOOLS as AiTool[]).push(tool);
+
+      await runSetup([]);
+
+      expect(ensureDaemon).toHaveBeenCalled();
+      expect(tool.detect).toHaveBeenCalled();
+    });
+
+    it('installs HTTP config for URL-supporting tools when daemon starts', async () => {
+      const tool = createMockTool({
+        id: 'claude',
+        name: 'Claude Code',
+        supportsUrl: true,
+        detect: vi.fn(() => true),
+        isConfigured: vi.fn(() => false),
+      });
+      (AI_TOOLS as AiTool[]).push(tool);
+
+      await runSetup([]);
+
+      expect(tool.installHttp).toHaveBeenCalled();
+      expect(tool.install).not.toHaveBeenCalled();
+    });
+
+    it('installs stdio config for tools without URL support', async () => {
+      const tool = createMockTool({
+        id: 'zed',
+        name: 'Zed',
+        supportsUrl: false,
+        detect: vi.fn(() => true),
+        isConfigured: vi.fn(() => false),
+      });
+      (AI_TOOLS as AiTool[]).push(tool);
+
+      await runSetup([]);
+
+      expect(tool.install).toHaveBeenCalled();
+      expect(tool.installHttp).not.toHaveBeenCalled();
+    });
+
+    it('falls back to stdio when daemon fails to start', async () => {
+      vi.mocked(ensureDaemon).mockResolvedValue(false);
+
+      const tool = createMockTool({
+        supportsUrl: true,
+        detect: vi.fn(() => true),
+        isConfigured: vi.fn(() => false),
+      });
+      (AI_TOOLS as AiTool[]).push(tool);
+
+      await runSetup([]);
+
+      expect(tool.install).toHaveBeenCalled();
+      expect(tool.installHttp).not.toHaveBeenCalled();
+      const output = consoleSpy.mock.calls.map((c) => c[0]).join('\n');
+      expect(output).toContain('falling back to stdio');
+    });
+
+    it('installs autostart when daemon starts successfully', async () => {
+      const tool = createMockTool({ detect: vi.fn(() => true) });
+      (AI_TOOLS as AiTool[]).push(tool);
+
+      await runSetup([]);
+
+      expect(installAutostart).toHaveBeenCalled();
+    });
+
+    it('skips autostart when daemon fails', async () => {
+      vi.mocked(ensureDaemon).mockResolvedValue(false);
+      const tool = createMockTool({ detect: vi.fn(() => true) });
+      (AI_TOOLS as AiTool[]).push(tool);
+
+      await runSetup([]);
+
+      expect(installAutostart).not.toHaveBeenCalled();
+    });
+
+    it('shows message when no AI tools are detected', async () => {
+      const tool = createMockTool({
+        detect: vi.fn(() => false),
+      });
+      (AI_TOOLS as AiTool[]).push(tool);
+
+      await runSetup([]);
+
+      const output = consoleSpy.mock.calls.map((c) => c[0]).join('\n');
+      expect(output).toContain('No AI tools detected');
+    });
+
+    it('handles installation errors gracefully', async () => {
+      const tool = createMockTool({
+        detect: vi.fn(() => true),
+        isConfigured: vi.fn(() => false),
+        installHttp: vi.fn(() => {
+          throw new Error('Write failed');
+        }),
+      });
+      (AI_TOOLS as AiTool[]).push(tool);
+
+      await runSetup([]);
+
+      const output = consoleSpy.mock.calls.map((c) => c[0]).join('\n');
+      expect(output).toContain('Write failed');
+    });
+
+    it('shows daemon mode in done message', async () => {
+      const tool = createMockTool({
+        detect: vi.fn(() => true),
+        isConfigured: vi.fn(() => false),
+      });
+      (AI_TOOLS as AiTool[]).push(tool);
+
+      await runSetup([]);
+
+      const output = consoleSpy.mock.calls.map((c) => c[0]).join('\n');
+      expect(output).toContain('Done!');
+      expect(output).toContain('daemon mode');
+    });
+  });
+
+  describe('--stdio legacy install flow', () => {
+    it('triggers stdio installFlow with --stdio flag', async () => {
       const tool = createMockTool({
         detect: vi.fn(() => true),
         isConfigured: vi.fn(() => false),
@@ -229,12 +388,13 @@ describe('setup', () => {
 
       vi.mocked(checkbox).mockResolvedValue(['claude']);
 
-      await runSetup([]);
+      await runSetup(['--stdio']);
 
-      expect(tool.detect).toHaveBeenCalled();
+      expect(tool.install).toHaveBeenCalled();
+      expect(ensureDaemon).not.toHaveBeenCalled();
     });
 
-    it('installs all unconfigured tools with auto-yes', async () => {
+    it('installs all unconfigured tools with --stdio -y', async () => {
       const tool1 = createMockTool({
         id: 'claude',
         name: 'Claude Code',
@@ -249,13 +409,13 @@ describe('setup', () => {
       });
       (AI_TOOLS as AiTool[]).push(tool1, tool2);
 
-      await runSetup(['-y']);
+      await runSetup(['--stdio', '-y']);
 
       expect(tool1.install).toHaveBeenCalled();
       expect(tool2.install).toHaveBeenCalled();
     });
 
-    it('re-installs already-configured tools to update instructions in auto-yes mode', async () => {
+    it('re-installs already-configured tools to update instructions in --stdio -y mode', async () => {
       const configured = createMockTool({
         id: 'claude',
         name: 'Claude Code',
@@ -270,54 +430,38 @@ describe('setup', () => {
       });
       (AI_TOOLS as AiTool[]).push(configured, unconfigured);
 
-      await runSetup(['-y']);
+      await runSetup(['--stdio', '-y']);
 
       expect(configured.install).toHaveBeenCalled();
       expect(unconfigured.install).toHaveBeenCalled();
     });
 
-    it('shows message when no AI tools are detected', async () => {
+    it('shows message when no AI tools are detected in stdio mode', async () => {
       const tool = createMockTool({
         detect: vi.fn(() => false),
       });
       (AI_TOOLS as AiTool[]).push(tool);
 
-      await runSetup(['-y']);
+      await runSetup(['--stdio', '-y']);
 
       const output = consoleSpy.mock.calls.map((c) => c[0]).join('\n');
       expect(output).toContain('No AI tools detected');
     });
 
-    it('shows message when all detected tools are already configured', async () => {
+    it('shows message when all detected tools are already configured in stdio mode', async () => {
       const tool = createMockTool({
         detect: vi.fn(() => true),
         isConfigured: vi.fn(() => true),
       });
       (AI_TOOLS as AiTool[]).push(tool);
 
-      await runSetup(['-y']);
+      await runSetup(['--stdio', '-y']);
 
       const output = consoleSpy.mock.calls.map((c) => c[0]).join('\n');
       expect(output).toContain('already configured');
     });
 
-    it('handles installation errors gracefully', async () => {
-      const tool = createMockTool({
-        detect: vi.fn(() => true),
-        isConfigured: vi.fn(() => false),
-        install: vi.fn(() => {
-          throw new Error('Write failed');
-        }),
-      });
-      (AI_TOOLS as AiTool[]).push(tool);
-
-      await runSetup(['-y']);
-
-      const output = consoleSpy.mock.calls.map((c) => c[0]).join('\n');
-      expect(output).toContain('Write failed');
-    });
-
-    it('prompts user for tool selection without -y flag', async () => {
+    it('prompts user for tool selection without -y in stdio mode', async () => {
       const tool = createMockTool({
         id: 'claude',
         name: 'Claude Code',
@@ -328,7 +472,7 @@ describe('setup', () => {
 
       vi.mocked(checkbox).mockResolvedValue(['claude']);
 
-      await runSetup([]);
+      await runSetup(['--stdio']);
 
       expect(checkbox).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -341,7 +485,7 @@ describe('setup', () => {
       expect(tool.install).toHaveBeenCalled();
     });
 
-    it('handles user cancelling the install prompt', async () => {
+    it('handles user cancelling the install prompt in stdio mode', async () => {
       const tool = createMockTool({
         detect: vi.fn(() => true),
         isConfigured: vi.fn(() => false),
@@ -350,12 +494,12 @@ describe('setup', () => {
 
       vi.mocked(checkbox).mockRejectedValue(new Error('User cancelled'));
 
-      await runSetup([]);
+      await runSetup(['--stdio']);
 
       expect(tool.install).not.toHaveBeenCalled();
     });
 
-    it('shows no tools selected message when user deselects all', async () => {
+    it('shows no tools selected message when user deselects all in stdio mode', async () => {
       const tool = createMockTool({
         detect: vi.fn(() => true),
         isConfigured: vi.fn(() => false),
@@ -364,61 +508,50 @@ describe('setup', () => {
 
       vi.mocked(checkbox).mockResolvedValue([]);
 
-      await runSetup([]);
+      await runSetup(['--stdio']);
 
       expect(tool.install).not.toHaveBeenCalled();
       const output = consoleSpy.mock.calls.map((c) => c[0]).join('\n');
       expect(output).toContain('No tools selected');
     });
 
-    it('reports configuring count and done message', async () => {
+    it('reports configuring count and done message in stdio mode', async () => {
       const tool = createMockTool({
         detect: vi.fn(() => true),
         isConfigured: vi.fn(() => false),
       });
       (AI_TOOLS as AiTool[]).push(tool);
 
-      await runSetup(['-y']);
+      await runSetup(['--stdio', '-y']);
 
       const output = consoleSpy.mock.calls.map((c) => c[0]).join('\n');
       expect(output).toContain('Configuring 1 tool');
       expect(output).toContain('Done!');
     });
-  });
 
-  describe('-y / --yes auto-yes mode', () => {
-    it('accepts -y as auto-yes shorthand', async () => {
+    it('handles installation errors gracefully in stdio mode', async () => {
       const tool = createMockTool({
         detect: vi.fn(() => true),
         isConfigured: vi.fn(() => false),
+        install: vi.fn(() => {
+          throw new Error('Write failed');
+        }),
       });
       (AI_TOOLS as AiTool[]).push(tool);
 
-      await runSetup(['-y']);
+      await runSetup(['--stdio', '-y']);
 
-      expect(checkbox).not.toHaveBeenCalled();
-      expect(tool.install).toHaveBeenCalled();
-    });
-
-    it('accepts --yes as auto-yes long form', async () => {
-      const tool = createMockTool({
-        detect: vi.fn(() => true),
-        isConfigured: vi.fn(() => false),
-      });
-      (AI_TOOLS as AiTool[]).push(tool);
-
-      await runSetup(['--yes']);
-
-      expect(checkbox).not.toHaveBeenCalled();
-      expect(tool.install).toHaveBeenCalled();
+      const output = consoleSpy.mock.calls.map((c) => c[0]).join('\n');
+      expect(output).toContain('Write failed');
     });
   });
 
   describe('explicit tool names via resolveTools', () => {
-    it('resolves explicit tool names and installs unconfigured ones', async () => {
+    it('resolves explicit tool names and installs them via daemon', async () => {
       const tool = createMockTool({
         id: 'cursor',
         name: 'Cursor',
+        supportsUrl: true,
         isConfigured: vi.fn(() => false),
         getConfigPath: vi.fn(() => '/home/user/.cursor/config.json'),
       });
@@ -431,10 +564,10 @@ describe('setup', () => {
       await runSetup(['cursor']);
 
       expect(resolveTools).toHaveBeenCalledWith(['cursor']);
-      expect(tool.install).toHaveBeenCalled();
+      expect(tool.installHttp).toHaveBeenCalled();
     });
 
-    it('updates already configured tools in explicit mode', async () => {
+    it('installs explicit tools via stdio with --stdio flag', async () => {
       const tool = createMockTool({
         id: 'claude',
         name: 'Claude Code',
@@ -446,7 +579,7 @@ describe('setup', () => {
         unmatched: [],
       });
 
-      await runSetup(['claude']);
+      await runSetup(['claude', '--stdio']);
 
       expect(tool.install).toHaveBeenCalled();
       const output = consoleSpy.mock.calls.map((c) => c[0]).join('\n');
@@ -551,6 +684,7 @@ describe('setup', () => {
       await runSetup(['claude', 'badtool']);
 
       expect(matched.install).not.toHaveBeenCalled();
+      expect(matched.installHttp).not.toHaveBeenCalled();
     });
 
     it('lists available tool IDs in error message', async () => {
@@ -631,7 +765,7 @@ describe('setup', () => {
       expect(output).toContain('/home/someone/.config/tool.json');
     });
 
-    it('shortens path in install flow output', async () => {
+    it('shortens path in stdio install flow output', async () => {
       process.env['HOME'] = '/home/testuser';
 
       const tool = createMockTool({
@@ -641,7 +775,7 @@ describe('setup', () => {
       });
       (AI_TOOLS as AiTool[]).push(tool);
 
-      await runSetup(['-y']);
+      await runSetup(['--stdio', '-y']);
 
       const output = consoleSpy.mock.calls.map((c) => c[0]).join('\n');
       expect(output).toContain('~/.cursor/mcp.json');
@@ -663,9 +797,15 @@ describe('setup', () => {
       expect(resolveTools).toHaveBeenCalledWith(['claude']);
     });
 
-    it('handles empty args array', async () => {
-      // No tools detected → shows scanning message and "no tools detected"
+    it('handles empty args array (daemon mode)', async () => {
       await runSetup([]);
+
+      // Default daemon flow: calls ensureDaemon
+      expect(ensureDaemon).toHaveBeenCalled();
+    });
+
+    it('handles empty args array with --stdio flag', async () => {
+      await runSetup(['--stdio']);
 
       const output = consoleSpy.mock.calls.map((c) => c[0]).join('\n');
       expect(output).toContain('Scanning');
@@ -673,7 +813,32 @@ describe('setup', () => {
   });
 
   describe('multiple tools in install/remove flow', () => {
-    it('installs multiple tools and shows plural done message', async () => {
+    it('installs multiple tools via daemon and shows done message', async () => {
+      const tool1 = createMockTool({
+        id: 'claude',
+        name: 'Claude Code',
+        supportsUrl: true,
+        detect: vi.fn(() => true),
+        isConfigured: vi.fn(() => false),
+      });
+      const tool2 = createMockTool({
+        id: 'cursor',
+        name: 'Cursor',
+        supportsUrl: true,
+        detect: vi.fn(() => true),
+        isConfigured: vi.fn(() => false),
+      });
+      (AI_TOOLS as AiTool[]).push(tool1, tool2);
+
+      await runSetup([]);
+
+      expect(tool1.installHttp).toHaveBeenCalled();
+      expect(tool2.installHttp).toHaveBeenCalled();
+      const output = consoleSpy.mock.calls.map((c) => c[0]).join('\n');
+      expect(output).toContain('2 tools');
+    });
+
+    it('installs multiple tools via stdio with --stdio -y', async () => {
       const tool1 = createMockTool({
         id: 'claude',
         name: 'Claude Code',
@@ -688,7 +853,7 @@ describe('setup', () => {
       });
       (AI_TOOLS as AiTool[]).push(tool1, tool2);
 
-      await runSetup(['-y']);
+      await runSetup(['--stdio', '-y']);
 
       expect(tool1.install).toHaveBeenCalled();
       expect(tool2.install).toHaveBeenCalled();
@@ -747,7 +912,7 @@ describe('setup', () => {
         id: 'cursor',
         name: 'Cursor',
         isConfigured: vi.fn(() => false),
-        install: vi.fn(() => {
+        installHttp: vi.fn(() => {
           throw new Error('Disk full');
         }),
       });

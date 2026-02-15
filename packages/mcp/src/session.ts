@@ -1,115 +1,78 @@
 import { type KeyObject } from 'node:crypto';
-import { appendFileSync, existsSync } from 'node:fs';
-import { join } from 'node:path';
-
-import {
-  ACTIVE_DIR,
-  KEYSTORE_FILE,
-  GENESIS_HASH,
-  ensureDir,
-  readJson,
-  writeJson,
-  buildChainRecord,
-  decryptKeystore,
-  generateKeystore,
-  generateSessionId,
-} from '@useai/shared';
-import type { ChainRecord, Keystore } from '@useai/shared';
+import type { ChainRecord } from '@useai/shared';
+import { SessionState } from './session-state.js';
 
 // ── Session State ──────────────────────────────────────────────────────────────
 //
-// Each MCP process manages exactly one session. The chain tip is kept in memory
-// because only THIS process writes to THIS session's chain file. No shared state.
+// Delegates to a singleton SessionState instance. Re-exports mutable vars
+// so that existing consumers (index.ts, tests) see the same API as before.
 //
 
-export let sessionStartTime = Date.now();
-export let sessionId = generateSessionId();
-export let heartbeatCount = 0;
-export let sessionRecordCount = 0;
-export let clientName = 'unknown';
-export let sessionTaskType = 'coding';
+const state = new SessionState();
 
-// Per-session chain state (in-memory — only this process touches this chain)
-export let chainTipHash = GENESIS_HASH;
+export let sessionStartTime = state.sessionStartTime;
+export let sessionId = state.sessionId;
+export let heartbeatCount = state.heartbeatCount;
+export let sessionRecordCount = state.sessionRecordCount;
+export let clientName = state.clientName;
+export let sessionTaskType = state.sessionTaskType;
+export let chainTipHash = state.chainTipHash;
+export let signingKey: KeyObject | null = state.signingKey;
+export let signingAvailable = state.signingAvailable;
 
-// Signing state
-export let signingKey: KeyObject | null = null;
-export let signingAvailable = false;
+// ── Sync helper ──────────────────────────────────────────────────────────────
 
-// ── Reset ──────────────────────────────────────────────────────────────────────
+/** Copy all state fields from the SessionState instance to module-level vars. */
+function sync(): void {
+  sessionStartTime = state.sessionStartTime;
+  sessionId = state.sessionId;
+  heartbeatCount = state.heartbeatCount;
+  sessionRecordCount = state.sessionRecordCount;
+  clientName = state.clientName;
+  sessionTaskType = state.sessionTaskType;
+  chainTipHash = state.chainTipHash;
+  signingKey = state.signingKey;
+  signingAvailable = state.signingAvailable;
+}
+
+// ── Delegating functions ────────────────────────────────────────────────────
 
 export function resetSession(): void {
-  sessionStartTime = Date.now();
-  sessionId = generateSessionId();
-  heartbeatCount = 0;
-  sessionRecordCount = 0;
-  chainTipHash = GENESIS_HASH;
-  clientName = 'unknown';
-  sessionTaskType = 'coding';
+  state.reset();
+  sync();
 }
 
 export function setClient(name: string): void {
-  clientName = name;
+  state.setClient(name);
+  clientName = state.clientName;
 }
 
 export function setTaskType(type: string): void {
-  sessionTaskType = type;
+  state.setTaskType(type);
+  sessionTaskType = state.sessionTaskType;
 }
 
 export function incrementHeartbeat(): void {
-  heartbeatCount++;
+  state.incrementHeartbeat();
+  heartbeatCount = state.heartbeatCount;
 }
-
-// ── Duration ───────────────────────────────────────────────────────────────────
 
 export function getSessionDuration(): number {
-  return Math.round((Date.now() - sessionStartTime) / 1000);
+  return state.getSessionDuration();
 }
-
-// ── Keystore ───────────────────────────────────────────────────────────────────
 
 export function initializeKeystore(): void {
-  ensureDir();
-
-  if (existsSync(KEYSTORE_FILE)) {
-    const ks = readJson<Keystore | null>(KEYSTORE_FILE, null);
-    if (ks) {
-      try {
-        signingKey = decryptKeystore(ks);
-        signingAvailable = true;
-        return;
-      } catch {
-        // Keystore corrupted or machine changed — regenerate
-      }
-    }
-  }
-
-  const result = generateKeystore();
-  writeJson(KEYSTORE_FILE, result.keystore);
-  signingKey = result.signingKey;
-  signingAvailable = true;
-}
-
-// ── Chain Append ───────────────────────────────────────────────────────────────
-
-/** Path to this session's chain file in the active directory */
-function sessionChainPath(): string {
-  return join(ACTIVE_DIR, `${sessionId}.jsonl`);
+  state.initializeKeystore();
+  signingKey = state.signingKey;
+  signingAvailable = state.signingAvailable;
 }
 
 export function appendToChain(
   type: ChainRecord['type'],
   data: Record<string, unknown>,
 ): ChainRecord {
-  const record = buildChainRecord(type, sessionId, data, chainTipHash, signingKey);
-
-  // Append to this session's chain file (O(1), no shared state)
-  ensureDir();
-  appendFileSync(sessionChainPath(), JSON.stringify(record) + '\n', 'utf-8');
-
-  // Update in-memory tip (only this process uses this)
-  chainTipHash = record.hash;
-  sessionRecordCount++;
-
+  const record = state.appendToChain(type, data);
+  chainTipHash = state.chainTipHash;
+  sessionRecordCount = state.sessionRecordCount;
   return record;
 }

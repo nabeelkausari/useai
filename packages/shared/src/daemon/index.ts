@@ -1,0 +1,17 @@
+export { resolveNpxPath, buildNodePath } from './resolve-npx.js';
+export {
+  readPidFile,
+  isProcessRunning,
+  checkDaemonHealth,
+  fetchDaemonHealth,
+  killDaemon,
+  ensureDaemon,
+  type PidFileData,
+} from './ensure.js';
+export {
+  detectPlatform,
+  installAutostart,
+  removeAutostart,
+  isAutostartInstalled,
+  type Platform,
+} from './autostart.js';

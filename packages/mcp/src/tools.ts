@@ -11,10 +11,12 @@ export interface AiTool {
   id: string;
   name: string;
   configFormat: ConfigFormat;
+  supportsUrl: boolean;
   getConfigPath(): string;
   detect(): boolean;
   isConfigured(): boolean;
   install(): void;
+  installHttp(): void;
   remove(): void;
   getManualHint(): string | null;
 }
@@ -31,7 +33,33 @@ const MCP_ENTRY = {
   args: ['-y', '@devness/useai'],
 };
 
+import { DAEMON_MCP_URL } from '@useai/shared';
+
+export const MCP_HTTP_URL = DAEMON_MCP_URL;
+
+const MCP_HTTP_ENTRY = { url: MCP_HTTP_URL };
+
 const home = homedir();
+
+// --- HTTP install helpers (URL-based config) ---
+
+function installStandardHttp(configPath: string): void {
+  const config = readJsonFile(configPath);
+  const servers = (config['mcpServers'] as Record<string, unknown>) ?? {};
+  delete servers['useai'];
+  servers['UseAI'] = { ...MCP_HTTP_ENTRY };
+  config['mcpServers'] = servers;
+  writeJsonFile(configPath, config);
+}
+
+function installVscodeHttp(configPath: string): void {
+  const config = readJsonFile(configPath);
+  const servers = (config['servers'] as Record<string, unknown>) ?? {};
+  delete servers['useai'];
+  servers['UseAI'] = { type: 'http', url: MCP_HTTP_URL };
+  config['servers'] = servers;
+  writeJsonFile(configPath, config);
+}
 
 function hasBinary(name: string): boolean {
   try {
@@ -344,17 +372,31 @@ function createTool(def: {
   detect(): boolean;
   instructions?: InstructionsConfig;
   manualHint?: string;
+  supportsUrl?: boolean;
 }): AiTool {
   const handler = formatHandlers[def.configFormat];
+  const urlSupported = def.supportsUrl ?? false;
   return {
     id: def.id,
     name: def.name,
     configFormat: def.configFormat,
+    supportsUrl: urlSupported,
     getConfigPath: () => def.configPath,
     detect: def.detect,
     isConfigured: () => handler.isConfigured(def.configPath),
     install: () => {
       handler.install(def.configPath);
+      if (def.instructions) injectInstructions(def.instructions);
+    },
+    installHttp: () => {
+      if (def.configFormat === 'vscode') {
+        installVscodeHttp(def.configPath);
+      } else if (def.configFormat === 'standard') {
+        installStandardHttp(def.configPath);
+      } else {
+        // Fall back to stdio for unsupported formats
+        handler.install(def.configPath);
+      }
       if (def.instructions) injectInstructions(def.instructions);
     },
     remove: () => {
@@ -405,6 +447,7 @@ export const AI_TOOLS: AiTool[] = [
     configPath: join(home, '.claude.json'),
     detect: () => hasBinary('claude') || existsSync(join(home, '.claude.json')),
     instructions: { method: 'append', path: join(home, '.claude', 'CLAUDE.md') },
+    supportsUrl: true,
   }),
   createTool({
     id: 'cursor',
@@ -413,6 +456,7 @@ export const AI_TOOLS: AiTool[] = [
     configPath: join(home, '.cursor', 'mcp.json'),
     detect: () => existsSync(join(home, '.cursor')),
     manualHint: 'Open Cursor Settings → Rules → User Rules and paste the instructions below.',
+    supportsUrl: true,
   }),
   createTool({
     id: 'windsurf',
@@ -421,6 +465,7 @@ export const AI_TOOLS: AiTool[] = [
     configPath: join(home, '.codeium', 'windsurf', 'mcp_config.json'),
     detect: () => existsSync(join(home, '.codeium', 'windsurf')),
     instructions: { method: 'append', path: join(home, '.codeium', 'windsurf', 'memories', 'global_rules.md') },
+    supportsUrl: true,
   }),
   createTool({
     id: 'vscode',
@@ -429,6 +474,7 @@ export const AI_TOOLS: AiTool[] = [
     configPath: join(appSupport, 'Code', 'User', 'mcp.json'),
     detect: () => existsSync(join(appSupport, 'Code')),
     instructions: { method: 'create', path: join(appSupport, 'Code', 'User', 'prompts', 'useai.instructions.md') },
+    supportsUrl: true,
   }),
   createTool({
     id: 'vscode-insiders',
@@ -437,6 +483,7 @@ export const AI_TOOLS: AiTool[] = [
     configPath: join(appSupport, 'Code - Insiders', 'User', 'mcp.json'),
     detect: () => existsSync(join(appSupport, 'Code - Insiders')),
     instructions: { method: 'create', path: join(appSupport, 'Code - Insiders', 'User', 'prompts', 'useai.instructions.md') },
+    supportsUrl: true,
   }),
   createTool({
     id: 'gemini-cli',
@@ -445,6 +492,7 @@ export const AI_TOOLS: AiTool[] = [
     configPath: join(home, '.gemini', 'settings.json'),
     detect: () => hasBinary('gemini'),
     instructions: { method: 'append', path: join(home, '.gemini', 'GEMINI.md') },
+    supportsUrl: true,
   }),
   createTool({
     id: 'zed',
@@ -472,6 +520,7 @@ export const AI_TOOLS: AiTool[] = [
         join(appSupport, 'Code', 'User', 'globalStorage', 'saoudrizwan.claude-dev'),
       ),
     instructions: { method: 'create', path: join(home, 'Documents', 'Cline', 'Rules', 'useai.md') },
+    supportsUrl: true,
   }),
   createTool({
     id: 'roo-code',
@@ -491,6 +540,7 @@ export const AI_TOOLS: AiTool[] = [
         join(appSupport, 'Code', 'User', 'globalStorage', 'rooveterinaryinc.roo-cline'),
       ),
     instructions: { method: 'create', path: join(home, '.roo', 'rules', 'useai.md') },
+    supportsUrl: true,
   }),
   createTool({
     id: 'amazon-q-cli',
@@ -534,6 +584,7 @@ export const AI_TOOLS: AiTool[] = [
     configPath: join(home, '.config', 'opencode', 'opencode.json'),
     detect: () => hasBinary('opencode') || existsSync(join(home, '.config', 'opencode')),
     instructions: { method: 'append', path: join(home, '.config', 'opencode', 'AGENTS.md') },
+    supportsUrl: true,
   }),
   createTool({
     id: 'junie',

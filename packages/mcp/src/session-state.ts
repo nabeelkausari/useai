@@ -1,0 +1,114 @@
+import { type KeyObject } from 'node:crypto';
+import { appendFileSync, existsSync } from 'node:fs';
+import { join } from 'node:path';
+
+import {
+  ACTIVE_DIR,
+  KEYSTORE_FILE,
+  GENESIS_HASH,
+  ensureDir,
+  readJson,
+  writeJson,
+  buildChainRecord,
+  decryptKeystore,
+  generateKeystore,
+  generateSessionId,
+} from '@useai/shared';
+import type { ChainRecord, Keystore } from '@useai/shared';
+
+/**
+ * Encapsulates all mutable session state for a single MCP session.
+ * In stdio mode a single instance is shared; in daemon mode each
+ * connected client gets its own SessionState.
+ */
+export class SessionState {
+  sessionId: string;
+  sessionStartTime: number;
+  heartbeatCount: number;
+  sessionRecordCount: number;
+  clientName: string;
+  sessionTaskType: string;
+  chainTipHash: string;
+  signingKey: KeyObject | null;
+  signingAvailable: boolean;
+
+  constructor() {
+    this.sessionId = generateSessionId();
+    this.sessionStartTime = Date.now();
+    this.heartbeatCount = 0;
+    this.sessionRecordCount = 0;
+    this.clientName = 'unknown';
+    this.sessionTaskType = 'coding';
+    this.chainTipHash = GENESIS_HASH;
+    this.signingKey = null;
+    this.signingAvailable = false;
+  }
+
+  reset(): void {
+    this.sessionStartTime = Date.now();
+    this.sessionId = generateSessionId();
+    this.heartbeatCount = 0;
+    this.sessionRecordCount = 0;
+    this.chainTipHash = GENESIS_HASH;
+    this.clientName = 'unknown';
+    this.sessionTaskType = 'coding';
+  }
+
+  setClient(name: string): void {
+    this.clientName = name;
+  }
+
+  setTaskType(type: string): void {
+    this.sessionTaskType = type;
+  }
+
+  incrementHeartbeat(): void {
+    this.heartbeatCount++;
+  }
+
+  getSessionDuration(): number {
+    return Math.round((Date.now() - this.sessionStartTime) / 1000);
+  }
+
+  initializeKeystore(): void {
+    ensureDir();
+
+    if (existsSync(KEYSTORE_FILE)) {
+      const ks = readJson<Keystore | null>(KEYSTORE_FILE, null);
+      if (ks) {
+        try {
+          this.signingKey = decryptKeystore(ks);
+          this.signingAvailable = true;
+          return;
+        } catch {
+          // Keystore corrupted or machine changed — regenerate
+        }
+      }
+    }
+
+    const result = generateKeystore();
+    writeJson(KEYSTORE_FILE, result.keystore);
+    this.signingKey = result.signingKey;
+    this.signingAvailable = true;
+  }
+
+  /** Path to this session's chain file in the active directory */
+  private sessionChainPath(): string {
+    return join(ACTIVE_DIR, `${this.sessionId}.jsonl`);
+  }
+
+  appendToChain(
+    type: ChainRecord['type'],
+    data: Record<string, unknown>,
+  ): ChainRecord {
+    const record = buildChainRecord(type, this.sessionId, data, this.chainTipHash, this.signingKey);
+
+    ensureDir();
+    appendFileSync(this.sessionChainPath(), JSON.stringify(record) + '\n', 'utf-8');
+
+    this.chainTipHash = record.hash;
+    this.sessionRecordCount++;
+
+    return record;
+  }
+}

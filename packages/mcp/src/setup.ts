@@ -1,6 +1,15 @@
 import { checkbox } from '@inquirer/prompts';
 import chalk from 'chalk';
-import { AI_TOOLS, USEAI_INSTRUCTIONS_TEXT, resolveTools, type AiTool } from './tools.js';
+import {
+  DAEMON_PORT,
+  ensureDaemon,
+  killDaemon,
+  installAutostart,
+  removeAutostart,
+  isAutostartInstalled,
+  detectPlatform,
+} from '@useai/shared';
+import { AI_TOOLS, MCP_HTTP_URL, USEAI_INSTRUCTIONS_TEXT, resolveTools, type AiTool } from './tools.js';
 
 function shortenPath(p: string): string {
   const home = process.env['HOME'] ?? '';
@@ -69,7 +78,72 @@ function showStatus(tools: AiTool[]): void {
   console.log();
 }
 
-async function installFlow(tools: AiTool[], autoYes: boolean, explicit: boolean): Promise<void> {
+// ── Daemon-first install (default) ────────────────────────────────────────────
+
+async function daemonInstallFlow(tools: AiTool[], explicit: boolean): Promise<void> {
+  // 1. Ensure daemon is running
+  console.log(dim('Ensuring UseAI daemon is running...'));
+  const daemonOk = await ensureDaemon();
+
+  let useDaemon = true;
+  if (daemonOk) {
+    console.log(ok(`✓ Daemon running on port ${DAEMON_PORT}`));
+  } else {
+    useDaemon = false;
+    console.log(err('✗ Could not start daemon — falling back to stdio config'));
+    console.log(dim(`(Run with --foreground to debug: npx @devness/useai daemon --port ${DAEMON_PORT})`));
+  }
+
+  // 2. Install auto-start (only if daemon is working)
+  if (useDaemon) {
+    const platform = detectPlatform();
+    if (platform !== 'unsupported') {
+      try {
+        installAutostart();
+        console.log(ok(`✓ Auto-start service installed (${platform})`));
+      } catch {
+        console.log(chalk.yellow(`  ⚠ Could not install auto-start service`));
+      }
+    }
+  }
+
+  // 3. Configure tools
+  const targetTools = explicit ? tools : tools.filter((t) => t.detect());
+
+  if (targetTools.length === 0) {
+    console.log(err('\n  No AI tools detected on this machine.'));
+    return;
+  }
+
+  let configuredCount = 0;
+  console.log();
+  for (const tool of targetTools) {
+    try {
+      if (useDaemon && tool.supportsUrl) {
+        tool.installHttp();
+        console.log(ok(`✓ ${tool.name.padEnd(18)} → ${chalk.dim('HTTP (daemon)')}`));
+      } else if (useDaemon && !tool.supportsUrl) {
+        tool.install();
+        console.log(ok(`✓ ${tool.name.padEnd(18)} → ${chalk.dim('stdio (no URL support)')}`));
+      } else {
+        tool.install();
+        console.log(ok(`✓ ${tool.name.padEnd(18)} → ${chalk.dim('stdio')}`));
+      }
+      configuredCount++;
+    } catch (e) {
+      console.log(err(`✗ ${tool.name.padEnd(18)} — ${(e as Error).message}`));
+    }
+  }
+
+  showManualHints(targetTools);
+
+  const mode = useDaemon ? 'daemon mode' : 'stdio mode';
+  console.log(`\n  Done! UseAI configured in ${chalk.bold(String(configuredCount))} tool${configuredCount === 1 ? '' : 's'} (${mode}).\n`);
+}
+
+// ── Stdio-only install (legacy) ───────────────────────────────────────────────
+
+async function stdioInstallFlow(tools: AiTool[], autoYes: boolean, explicit: boolean): Promise<void> {
   if (explicit) {
     console.log();
     for (const tool of tools) {
@@ -158,13 +232,15 @@ async function installFlow(tools: AiTool[], autoYes: boolean, explicit: boolean)
     try { tool.install(); } catch { /* ignore */ }
   }
 
-  // Show hints for all installed tools (new + already configured)
   showManualHints([...toInstall, ...alreadyConfigured]);
 
   console.log(`\n  Done! UseAI MCP server configured in ${chalk.bold(String(toInstall.length))} tool${toInstall.length === 1 ? '' : 's'}.\n`);
 }
 
-async function removeFlow(tools: AiTool[], autoYes: boolean, explicit: boolean): Promise<void> {
+// ── Full remove flow (tools + daemon + autostart) ─────────────────────────────
+
+async function fullRemoveFlow(tools: AiTool[], autoYes: boolean, explicit: boolean): Promise<void> {
+  // 1. Remove tool configs
   if (explicit) {
     const toRemove = tools.filter((t) => {
       try { return t.isConfigured(); } catch { return false; }
@@ -177,70 +253,84 @@ async function removeFlow(tools: AiTool[], autoYes: boolean, explicit: boolean):
       console.log(dim(`${tool.name} is not configured — skipping.`));
     }
 
-    if (toRemove.length === 0) return;
-
-    console.log();
-    for (const tool of toRemove) {
-      try {
-        tool.remove();
-        console.log(ok(`✓ Removed from ${tool.name}`));
-      } catch (e) {
-        console.log(err(`✗ ${tool.name} — ${(e as Error).message}`));
+    if (toRemove.length > 0) {
+      console.log();
+      for (const tool of toRemove) {
+        try {
+          tool.remove();
+          console.log(ok(`✓ Removed from ${tool.name}`));
+        } catch (e) {
+          console.log(err(`✗ ${tool.name} — ${(e as Error).message}`));
+        }
       }
     }
-    console.log();
-    return;
-  }
-
-  const configured = tools.filter((t) => {
-    try { return t.isConfigured(); } catch { return false; }
-  });
-
-  if (configured.length === 0) {
-    console.log(dim('UseAI is not configured in any AI tools.'));
-    return;
-  }
-
-  console.log(`\n  Found UseAI configured in ${chalk.bold(String(configured.length))} tool${configured.length === 1 ? '' : 's'}:\n`);
-
-  let toRemove: AiTool[];
-  if (autoYes) {
-    toRemove = configured;
   } else {
-    let selected: string[];
+    const configured = tools.filter((t) => {
+      try { return t.isConfigured(); } catch { return false; }
+    });
+
+    if (configured.length === 0) {
+      console.log(dim('UseAI is not configured in any AI tools.'));
+    } else {
+      console.log(`\n  Found UseAI configured in ${chalk.bold(String(configured.length))} tool${configured.length === 1 ? '' : 's'}:\n`);
+
+      let toRemove: AiTool[];
+      if (autoYes) {
+        toRemove = configured;
+      } else {
+        let selected: string[];
+        try {
+          selected = await checkbox({
+            message: 'Select tools to remove UseAI from:',
+            choices: configured.map((t) => ({
+              name: t.name,
+              value: t.id,
+              checked: true,
+            })),
+          });
+        } catch {
+          console.log('\n');
+          return;
+        }
+        toRemove = configured.filter((t) => selected.includes(t.id));
+      }
+
+      if (toRemove.length === 0) {
+        console.log(dim('No tools selected.'));
+      } else {
+        console.log(`\n  Removing from ${toRemove.length} tool${toRemove.length === 1 ? '' : 's'}...\n`);
+        for (const tool of toRemove) {
+          try {
+            tool.remove();
+            console.log(ok(`✓ Removed from ${tool.name}`));
+          } catch (e) {
+            console.log(err(`✗ ${tool.name} — ${(e as Error).message}`));
+          }
+        }
+      }
+    }
+  }
+
+  // 2. Stop daemon
+  console.log();
+  try {
+    await killDaemon();
+    console.log(ok('✓ Daemon stopped'));
+  } catch {
+    console.log(dim('Daemon was not running'));
+  }
+
+  // 3. Remove autostart
+  if (isAutostartInstalled()) {
     try {
-      selected = await checkbox({
-        message: 'Select tools to remove UseAI from:',
-        choices: configured.map((t) => ({
-          name: t.name,
-          value: t.id,
-          checked: true,
-        })),
-      });
+      removeAutostart();
+      console.log(ok('✓ Auto-start service removed'));
     } catch {
-      console.log('\n');
-      return;
-    }
-    toRemove = configured.filter((t) => selected.includes(t.id));
-  }
-
-  if (toRemove.length === 0) {
-    console.log(dim('No tools selected.'));
-    return;
-  }
-
-  console.log(`\n  Removing from ${toRemove.length} tool${toRemove.length === 1 ? '' : 's'}...\n`);
-
-  for (const tool of toRemove) {
-    try {
-      tool.remove();
-      console.log(ok(`✓ Removed from ${tool.name}`));
-    } catch (e) {
-      console.log(err(`✗ ${tool.name} — ${(e as Error).message}`));
+      console.log(err('✗ Failed to remove auto-start service'));
     }
   }
 
-  console.log(`\n  Done! UseAI removed from ${chalk.bold(String(toRemove.length))} tool${toRemove.length === 1 ? '' : 's'}.\n`);
+  console.log(dim('\nDone! UseAI fully removed.\n'));
 }
 
 function showHelp(): void {
@@ -248,12 +338,14 @@ function showHelp(): void {
   ${chalk.bold('Usage:')} npx @devness/useai mcp [tools...] [options]
 
   Configure UseAI MCP server in your AI tools.
+  Default: starts daemon, installs auto-start, configures tools with HTTP.
 
   ${chalk.bold('Arguments:')}
     tools       Specific tool names (e.g. codex cursor vscode)
 
   ${chalk.bold('Options:')}
-    --remove    Remove UseAI from configured tools
+    --stdio     Use stdio config (legacy mode for containers/CI)
+    --remove    Remove UseAI from configured tools, stop daemon, remove auto-start
     --status    Show configuration status without modifying
     -y, --yes   Skip confirmation, auto-select all detected tools
     -h, --help  Show this help message
@@ -275,6 +367,7 @@ export async function runSetup(args: string[]): Promise<void> {
 
   const isRemove = flags.has('--remove');
   const isStatus = flags.has('--status');
+  const isStdio = flags.has('--stdio');
   const autoYes = flags.has('-y') || flags.has('--yes');
   const explicit = toolNames.length > 0;
 
@@ -293,8 +386,10 @@ export async function runSetup(args: string[]): Promise<void> {
   if (isStatus) {
     showStatus(tools);
   } else if (isRemove) {
-    await removeFlow(tools, autoYes, explicit);
+    await fullRemoveFlow(tools, autoYes, explicit);
+  } else if (isStdio) {
+    await stdioInstallFlow(tools, autoYes, explicit);
   } else {
-    await installFlow(tools, autoYes, explicit);
+    await daemonInstallFlow(tools, explicit);
   }
 }
