@@ -75,6 +75,19 @@ export function fetchConfig(): Promise<LocalConfig> {
   return get('/api/local/config');
 }
 
+// ── Health ────────────────────────────────────────────────────────────────────
+
+export interface HealthInfo {
+  status: string;
+  version: string;
+  active_sessions: number;
+  uptime_seconds: number;
+}
+
+export function fetchHealth(): Promise<HealthInfo> {
+  return get('/health');
+}
+
 // ── Auth/Sync ────────────────────────────────────────────────────────────────
 
 export function postSendOtp(email: string): Promise<{ message: string }> {

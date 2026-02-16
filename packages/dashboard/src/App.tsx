@@ -1,12 +1,13 @@
 import { useEffect, useMemo } from 'react';
 import { useDashboardStore, SCALE_MS } from './store';
-import { computeStats, filterSessionsByWindow, filterMilestonesByWindow, getDailyActivity } from './lib/stats';
-import { TOOL_DISPLAY_NAMES } from './lib/constants';
-import { StatsRow } from './components/StatsRow';
-import { BarChart } from './components/BarChart';
-import { ActivityChart } from './components/ActivityChart';
-import { MilestoneList } from './components/MilestoneList';
-import { SyncSection } from './components/SyncSection';
+import { computeStats, filterSessionsByWindow, filterMilestonesByWindow, getTimeContextLabel } from './lib/stats';
+import { Header } from './components/Header';
+import { StatsBar } from './components/StatsBar';
+import { SummaryChips } from './components/SummaryChips';
+import { FilterChips } from './components/FilterChips';
+import { SessionList } from './components/SessionList';
+import { ActivityStrip } from './components/ActivityStrip';
+import { SyncFooter } from './components/SyncFooter';
 import { TimeTravelPanel } from './components/TimeTravel/TimeTravelPanel';
 
 export function App() {
@@ -14,11 +15,13 @@ export function App() {
     sessions,
     milestones,
     config,
+    health,
     loading,
     timeTravelTime,
     timeScale,
     filters,
     loadAll,
+    loadHealth,
     setTimeTravelTime,
     setTimeScale,
     setFilter,
@@ -27,14 +30,19 @@ export function App() {
   // Load data on mount
   useEffect(() => {
     loadAll();
-  }, [loadAll]);
+    loadHealth();
+  }, [loadAll, loadHealth]);
 
-  // Auto-refresh every 30s when live
+  // Auto-refresh every 30s when live; health polling every 30s always
   useEffect(() => {
-    if (timeTravelTime !== null) return;
-    const interval = setInterval(loadAll, 30000);
-    return () => clearInterval(interval);
-  }, [timeTravelTime, loadAll]);
+    const healthInterval = setInterval(loadHealth, 30000);
+    if (timeTravelTime !== null) return () => clearInterval(healthInterval);
+    const dataInterval = setInterval(loadAll, 30000);
+    return () => {
+      clearInterval(healthInterval);
+      clearInterval(dataInterval);
+    };
+  }, [timeTravelTime, loadAll, loadHealth]);
 
   const isLive = timeTravelTime === null;
 
@@ -44,43 +52,35 @@ export function App() {
   const windowStart = effectiveTime - windowHalf;
   const windowEnd = effectiveTime + windowHalf;
 
-  // Filter data by time window when in history mode
+  // CRITICAL FIX: Always apply time window filtering, even in live mode
   const filteredSessions = useMemo(
-    () => (isLive ? sessions : filterSessionsByWindow(sessions, windowStart, windowEnd)),
-    [sessions, isLive, windowStart, windowEnd],
+    () => filterSessionsByWindow(sessions, windowStart, windowEnd),
+    [sessions, windowStart, windowEnd],
   );
 
   const filteredMilestones = useMemo(
-    () => (isLive ? milestones : filterMilestonesByWindow(milestones, windowStart, windowEnd)),
-    [milestones, isLive, windowStart, windowEnd],
+    () => filterMilestonesByWindow(milestones, windowStart, windowEnd),
+    [milestones, windowStart, windowEnd],
   );
 
   // Compute stats from filtered data
   const stats = useMemo(() => computeStats(filteredSessions), [filteredSessions]);
 
-  // Daily activity (always from full data, last 30 days)
-  const dailyActivity = useMemo(() => getDailyActivity(sessions, 30), [sessions]);
+  // Time context label for header
+  const timeContextLabel = useMemo(
+    () => getTimeContextLabel(windowStart, windowEnd, isLive),
+    [windowStart, windowEnd, isLive],
+  );
 
-  // Highlight date for activity chart
+  // Highlight date for activity strip
   const highlightDate = useMemo(() => {
     if (isLive) return undefined;
     return new Date(effectiveTime).toISOString().slice(0, 10);
   }, [isLive, effectiveTime]);
 
-  // Prettify client names in bar chart data
-  const prettyClientData = useMemo(() => {
-    const result: Record<string, number> = {};
-    for (const [key, val] of Object.entries(stats.byClient)) {
-      const name = TOOL_DISPLAY_NAMES[key] ?? key;
-      result[name] = (result[name] ?? 0) + val;
-    }
-    return result;
-  }, [stats.byClient]);
-
   const handleDayClick = (date: string) => {
     const midday = new Date(`${date}T12:00:00`).getTime();
     setTimeTravelTime(midday);
-    // Switch to 24h scale for day view
     setTimeScale('24h');
   };
 
@@ -94,15 +94,8 @@ export function App() {
 
   return (
     <div className="max-w-[960px] mx-auto px-4 py-6">
-      {/* Header */}
-      <div className="mb-6">
-        <h1 className="font-mono text-2xl font-bold text-accent tracking-tight">
-          UseAI
-        </h1>
-        <div className="text-text-muted text-sm mt-0.5">Local Dashboard</div>
-      </div>
+      <Header health={health} timeContextLabel={timeContextLabel} />
 
-      {/* Time Machine */}
       <TimeTravelPanel
         value={timeTravelTime}
         onChange={setTimeTravelTime}
@@ -112,47 +105,37 @@ export function App() {
         milestones={milestones}
       />
 
-      {/* Stats */}
-      <StatsRow
+      <StatsBar
         totalHours={stats.totalHours}
         totalSessions={stats.totalSessions}
         currentStreak={stats.currentStreak}
         filesTouched={stats.filesTouched}
       />
 
-      {/* Bar Charts */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-2">
-        {Object.keys(prettyClientData).length > 0 && (
-          <BarChart title="Tools / Clients" data={prettyClientData} />
-        )}
-        {Object.keys(stats.byLanguage).length > 0 && (
-          <BarChart title="Languages" data={stats.byLanguage} color="#5a9fd4" />
-        )}
-        {Object.keys(stats.byTaskType).length > 0 && (
-          <BarChart title="Task Types" data={stats.byTaskType} color="#a78bfa" />
-        )}
-        {Object.keys(stats.byProject).length > 0 && (
-          <BarChart title="Projects" data={stats.byProject} color="#4ade80" />
-        )}
-      </div>
+      <SummaryChips stats={stats} />
 
-      {/* Activity Chart */}
-      <ActivityChart
-        data={dailyActivity}
-        onDayClick={handleDayClick}
-        highlightDate={highlightDate}
-      />
-
-      {/* Milestones */}
-      <MilestoneList
+      <FilterChips
         sessions={filteredSessions}
-        milestones={filteredMilestones}
         filters={filters}
         onFilterChange={setFilter}
       />
 
-      {/* Sync */}
-      <SyncSection config={config} onRefresh={loadAll} />
+      <SessionList
+        sessions={filteredSessions}
+        milestones={filteredMilestones}
+        filters={filters}
+      />
+
+      <ActivityStrip
+        sessions={sessions}
+        timeScale={timeScale}
+        effectiveTime={effectiveTime}
+        isLive={isLive}
+        onDayClick={handleDayClick}
+        highlightDate={highlightDate}
+      />
+
+      <SyncFooter config={config} onRefresh={loadAll} />
     </div>
   );
 }

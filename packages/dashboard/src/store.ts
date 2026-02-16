@@ -1,6 +1,6 @@
 import { create } from 'zustand';
-import type { SessionSeal, Milestone, LocalConfig } from './lib/api';
-import { fetchSessions, fetchMilestones, fetchConfig } from './lib/api';
+import type { SessionSeal, Milestone, LocalConfig, HealthInfo } from './lib/api';
+import { fetchSessions, fetchMilestones, fetchConfig, fetchHealth } from './lib/api';
 
 export type TimeScale = '15m' | '30m' | '1h' | '12h' | '24h';
 
@@ -16,18 +16,21 @@ export interface Filters {
   category: string;
   client: string;
   project: string;
+  language: string;
 }
 
 export interface DashboardState {
   sessions: SessionSeal[];
   milestones: Milestone[];
   config: LocalConfig | null;
+  health: HealthInfo | null;
   loading: boolean;
   timeTravelTime: number | null; // null = live
   timeScale: TimeScale;
   filters: Filters;
 
   loadAll: () => Promise<void>;
+  loadHealth: () => Promise<void>;
   setTimeTravelTime: (t: number | null) => void;
   setTimeScale: (s: TimeScale) => void;
   setFilter: (key: keyof Filters, value: string) => void;
@@ -37,6 +40,7 @@ export const useDashboardStore = create<DashboardState>((set) => ({
   sessions: [],
   milestones: [],
   config: null,
+  health: null,
   loading: true,
   timeTravelTime: null,
   timeScale: (() => {
@@ -47,7 +51,7 @@ export const useDashboardStore = create<DashboardState>((set) => ({
     } catch { /* ignore */ }
     return '1h' as TimeScale;
   })(),
-  filters: { category: 'all', client: 'all', project: 'all' },
+  filters: { category: 'all', client: 'all', project: 'all', language: 'all' },
 
   loadAll: async () => {
     try {
@@ -60,6 +64,13 @@ export const useDashboardStore = create<DashboardState>((set) => ({
     } catch {
       set({ loading: false });
     }
+  },
+
+  loadHealth: async () => {
+    try {
+      const health = await fetchHealth();
+      set({ health });
+    } catch { /* ignore */ }
   },
 
   setTimeTravelTime: (t) => set({ timeTravelTime: t }),

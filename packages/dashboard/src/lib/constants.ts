@@ -24,6 +24,19 @@ export const TOOL_DISPLAY_NAMES: Record<string, string> = {
   roo: 'Roo Code',
 };
 
+export const TOOL_INITIALS: Record<string, string> = {
+  'claude-code': 'CC',
+  cursor: 'Cu',
+  copilot: 'CP',
+  windsurf: 'WS',
+  'github-copilot': 'CP',
+  aider: 'Ai',
+  continue: 'Co',
+  cody: 'Cy',
+  tabby: 'Tb',
+  roo: 'Ro',
+};
+
 export const CATEGORY_COLORS: Record<string, string> = {
   feature: '#4ade80',
   bugfix: '#f87171',

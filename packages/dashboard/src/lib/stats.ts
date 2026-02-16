@@ -109,36 +109,79 @@ export interface SessionGroup {
   milestones: Milestone[];
 }
 
-/** Group milestones by their session_id, ordered by most recent session first */
-export function groupMilestonesBySession(
-  milestones: Milestone[],
+/** Group ALL sessions with their milestones attached (empty array if none) */
+export function groupSessionsWithMilestones(
   sessions: SessionSeal[],
+  milestones: Milestone[],
 ): SessionGroup[] {
-  const sessionMap = new Map<string, SessionSeal>();
-  for (const s of sessions) {
-    sessionMap.set(s.session_id, s);
-  }
-
-  const groups = new Map<string, Milestone[]>();
+  const milestoneMap = new Map<string, Milestone[]>();
   for (const m of milestones) {
-    const existing = groups.get(m.session_id);
+    const existing = milestoneMap.get(m.session_id);
     if (existing) {
       existing.push(m);
     } else {
-      groups.set(m.session_id, [m]);
+      milestoneMap.set(m.session_id, [m]);
     }
   }
 
-  const result: SessionGroup[] = [];
-  for (const [sessionId, mils] of groups) {
-    const session = sessionMap.get(sessionId);
-    if (session) {
-      result.push({ session, milestones: mils });
-    }
-  }
+  const result: SessionGroup[] = sessions.map((session) => ({
+    session,
+    milestones: milestoneMap.get(session.session_id) ?? [],
+  }));
 
   // Sort by session start time, most recent first
   result.sort((a, b) => new Date(b.session.started_at).getTime() - new Date(a.session.started_at).getTime());
+
+  return result;
+}
+
+/** Get a human-readable label for the current time window */
+export function getTimeContextLabel(windowStart: number, windowEnd: number, isLive: boolean): string {
+  if (isLive) return 'Live';
+
+  const midpoint = (windowStart + windowEnd) / 2;
+  const midDate = new Date(midpoint);
+  const today = new Date();
+  const yesterday = new Date(Date.now() - 86400000);
+
+  if (midDate.toDateString() === today.toDateString()) return 'Today';
+  if (midDate.toDateString() === yesterday.toDateString()) return 'Yesterday';
+
+  return midDate.toLocaleDateString([], { month: 'short', day: 'numeric' });
+}
+
+/** Get hourly activity for a given day — returns 24 entries with minutes per hour */
+export function getHourlyActivity(sessions: SessionSeal[], date: string): { hour: number; minutes: number }[] {
+  const dayStart = new Date(`${date}T00:00:00`).getTime();
+  const dayEnd = dayStart + 86400000;
+
+  const result: { hour: number; minutes: number }[] = [];
+  for (let h = 0; h < 24; h++) {
+    result.push({ hour: h, minutes: 0 });
+  }
+
+  for (const s of sessions) {
+    const sStart = new Date(s.started_at).getTime();
+    const sEnd = new Date(s.ended_at).getTime();
+
+    // Skip sessions that don't overlap this day
+    if (sEnd < dayStart || sStart > dayEnd) continue;
+
+    // Clamp to the day
+    const clampedStart = Math.max(sStart, dayStart);
+    const clampedEnd = Math.min(sEnd, dayEnd);
+
+    // Distribute across hours
+    for (let h = 0; h < 24; h++) {
+      const hourStart = dayStart + h * 3600000;
+      const hourEnd = hourStart + 3600000;
+      const overlapStart = Math.max(clampedStart, hourStart);
+      const overlapEnd = Math.min(clampedEnd, hourEnd);
+      if (overlapEnd > overlapStart) {
+        result[h]!.minutes += (overlapEnd - overlapStart) / 60000;
+      }
+    }
+  }
 
   return result;
 }
