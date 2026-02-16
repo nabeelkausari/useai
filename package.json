@@ -12,7 +12,7 @@
     "dev:api": "turbo dev --filter=@useai/api",
     "dev:web": "turbo dev --filter=@useai/web",
     "dev:admin": "turbo dev --filter=@useai/admin",
-    "dev:dashboard": "turbo run dev --filter=@useai/dashboard",
+    "dev:dashboard": "pnpm --filter @devness/useai run daemon & pnpm --filter @useai/dashboard run dev",
     "dev:mcp": "turbo dev --filter=@devness/useai",
     "dev:cli": "turbo dev --filter=@devness/useai-cli",
     "lint": "turbo lint",

@@ -246,9 +246,9 @@ export function TimeScrubber({
   }, [value, tooltip]);
 
   return (
-    <div className="relative h-16">
+    <div className="relative h-20">
       <div
-        className="absolute inset-0 bg-transparent border-t border-border overflow-hidden select-none touch-none cursor-grab active:cursor-grabbing"
+        className="absolute inset-0 bg-transparent border-t border-border/50 overflow-hidden select-none touch-none cursor-grab active:cursor-grabbing"
         ref={containerRef}
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
@@ -256,9 +256,9 @@ export function TimeScrubber({
         style={{ touchAction: 'none' }}
       >
         {/* Playhead */}
-        <div className="absolute left-1/2 top-0 bottom-0 w-0.5 bg-accent z-10 -translate-x-1/2">
-          <div className="absolute top-0 left-1/2 -translate-x-1/2 w-2 h-2 bg-accent rounded-b-sm" />
-          <div className="absolute bottom-0 left-1/2 -translate-x-1/2 w-2 h-2 bg-accent rounded-t-sm" />
+        <div className="absolute left-1/2 top-0 bottom-0 w-[2px] bg-accent z-30 -translate-x-1/2 shadow-[0_0_15px_rgba(99,102,241,0.5)]">
+          <div className="absolute top-0 left-1/2 -translate-x-1/2 w-3 h-3 bg-accent rounded-b-full" />
+          <div className="absolute bottom-0 left-1/2 -translate-x-1/2 w-3 h-3 bg-accent rounded-t-full" />
         </div>
 
         {/* Ticks + markers container (centered on playhead) */}
@@ -267,16 +267,15 @@ export function TimeScrubber({
           {ticks.map((tick) => (
             <div
               key={tick.time}
-              className="absolute top-0 border-l border-border"
+              className={`absolute top-0 border-l ${tick.type === 'major' ? 'border-border/60' : 'border-border/30'}`}
               style={{
                 left: tick.position,
-                height: tick.type === 'major' ? '100%' : '25%',
+                height: tick.type === 'major' ? '100%' : '35%',
                 bottom: 0,
-                opacity: tick.type === 'major' ? 0.7 : 0.3,
               }}
             >
               {tick.type === 'major' && tick.label && (
-                <span className="absolute top-2 left-1 text-[10px] font-medium text-text-muted whitespace-nowrap">
+                <span className="absolute top-3 left-2 text-[9px] font-bold text-text-muted uppercase tracking-wider whitespace-nowrap bg-bg-surface-1/80 px-1 py-0.5 rounded">
                   {tick.label}
                 </span>
               )}
@@ -287,13 +286,14 @@ export function TimeScrubber({
           {sessionBlocks.map((block) => (
             <div
               key={block.session.session_id}
-              className="absolute bottom-0 rounded-t-sm pointer-events-auto cursor-pointer"
+              className="absolute bottom-0 rounded-t-md pointer-events-auto cursor-pointer transition-opacity hover:opacity-80"
               style={{
                 left: block.leftOffset,
-                width: Math.max(block.width, 2),
-                height: '40%',
-                backgroundColor: 'rgba(212, 160, 74, 0.15)',
-                borderTop: '2px solid rgba(212, 160, 74, 0.4)',
+                width: Math.max(block.width, 3),
+                height: '45%',
+                backgroundColor: 'rgba(99, 102, 241, 0.15)',
+                borderTop: '2px solid rgba(99, 102, 241, 0.5)',
+                boxShadow: 'inset 0 1px 10px rgba(99, 102, 241, 0.05)',
               }}
               onMouseEnter={(e) => {
                 const rect = e.currentTarget.getBoundingClientRect();
@@ -312,7 +312,7 @@ export function TimeScrubber({
           {milestoneDots.map((dot, i) => (
             <div
               key={i}
-              className="absolute bottom-2 pointer-events-auto cursor-pointer z-20"
+              className="absolute bottom-3 pointer-events-auto cursor-pointer z-40 transition-transform hover:scale-125"
               style={{
                 left: dot.offset,
                 transform: 'translateX(-50%)',
@@ -333,10 +333,11 @@ export function TimeScrubber({
               }}
             >
               <div
-                className="w-2.5 h-2.5 rounded-full border border-bg-surface-1"
+                className="w-3.5 h-3.5 rounded-full border-2 border-bg-surface-1 shadow-lg"
                 style={{
                   backgroundColor:
                     CATEGORY_COLORS[dot.milestone.category] ?? '#9c9588',
+                  boxShadow: `0 0 10px ${CATEGORY_COLORS[dot.milestone.category]}50`,
                 }}
               />
             </div>
@@ -355,12 +356,13 @@ export function TimeScrubber({
               transform: 'translate(-50%, -100%)',
             }}
           >
-            <div className="mb-1.5 bg-bg-surface-3 text-text-primary rounded-lg shadow-lg px-2.5 py-2 text-[11px] max-w-[220px] border border-border">
+            <div className="mb-3 bg-bg-surface-3/95 backdrop-blur-md text-text-primary rounded-xl shadow-2xl px-3 py-2.5 text-[11px] min-w-[180px] max-w-[280px] border border-border/50 animate-in fade-in zoom-in-95 duration-200">
               {tooltip.type === 'session' ? (
                 <SessionTooltip session={tooltip.data as SessionSeal} />
               ) : (
                 <MilestoneTooltip milestone={tooltip.data as Milestone} />
               )}
+              <div className="absolute -bottom-1.5 left-1/2 -translate-x-1/2 w-3 h-3 bg-bg-surface-3/95 border-r border-b border-border/50 rotate-45" />
             </div>
           </div>,
           document.body,
@@ -371,29 +373,47 @@ export function TimeScrubber({
 
 function SessionTooltip({ session }: { session: SessionSeal }) {
   const name = TOOL_DISPLAY_NAMES[session.client] ?? session.client;
+  
+  const UNTITLED_PROJECTS = ['untitled', 'mcp', 'unknown', 'default', 'none'];
+  const project = session.project?.trim();
+  const isUntitled = !project || UNTITLED_PROJECTS.includes(project.toLowerCase());
+  
+  const displayProject = isUntitled 
+    ? `${name} ${session.task_type.charAt(0).toUpperCase() + session.task_type.slice(1)}`
+    : project;
+
   return (
-    <>
-      <div className="font-semibold text-xs text-accent">{name}</div>
-      <div className="text-text-secondary capitalize">{session.task_type}</div>
-      <div className="text-text-muted">{formatDuration(session.duration_seconds)}</div>
-      {session.project && (
-        <div className="text-text-muted font-mono mt-0.5">{session.project}</div>
-      )}
-    </>
+    <div className="flex flex-col gap-1">
+      <div className="flex items-center justify-between">
+        <span className="font-bold text-xs text-accent uppercase tracking-widest">{name}</span>
+        <span className="text-[10px] text-text-muted font-mono">{formatDuration(session.duration_seconds)}</span>
+      </div>
+      <div className="h-px bg-border/50 my-0.5" />
+      <div className="text-text-primary font-medium">{displayProject}</div>
+      <div className="text-text-secondary capitalize text-[10px]">{session.task_type}</div>
+    </div>
   );
 }
 
 function MilestoneTooltip({ milestone }: { milestone: Milestone }) {
   const title = milestone.private_title ?? milestone.title;
   return (
-    <>
-      <div className="font-semibold text-xs break-words">{title}</div>
-      <div className="capitalize" style={{ color: CATEGORY_COLORS[milestone.category] ?? '#9c9588' }}>
-        {milestone.category}
+    <div className="flex flex-col gap-1">
+      <div className="flex items-center justify-between">
+        <span className="font-bold text-[10px] uppercase tracking-widest" style={{ color: CATEGORY_COLORS[milestone.category] ?? '#9c9588' }}>
+          {milestone.category}
+        </span>
+        {milestone.complexity && (
+          <span className="text-[9px] font-mono text-text-muted font-bold border border-border/50 px-1 rounded uppercase">
+            {milestone.complexity}
+          </span>
+        )}
       </div>
-      {milestone.complexity && (
-        <div className="text-text-muted">{milestone.complexity}</div>
+      <div className="h-px bg-border/50 my-0.5" />
+      <div className="font-bold text-xs break-words text-text-primary">{title}</div>
+      {milestone.private_title && (
+        <div className="text-[10px] text-text-muted italic opacity-70">Public: {milestone.title}</div>
       )}
-    </>
+    </div>
   );
 }

@@ -1,14 +1,19 @@
 #!/usr/bin/env node
 
+export {};
+
+const subcommand = process.argv[2];
+
 // CLI mode: handle setup commands before MCP server initialization
-if (process.argv[2] === 'mcp') {
+if (subcommand === 'mcp' || subcommand?.startsWith('--') || (!subcommand && process.stdin.isTTY)) {
+  const args = subcommand === 'mcp' ? process.argv.slice(3) : process.argv.slice(2);
   const { runSetup } = await import('./setup.js');
-  await runSetup(process.argv.slice(3));
+  await runSetup(args);
   process.exit(0);
 }
 
 // Daemon mode: start HTTP server with StreamableHTTP transport
-if (process.argv[2] === 'daemon') {
+if (subcommand === 'daemon') {
   const { startDaemon } = await import('./daemon.js');
   const portArg = process.argv.indexOf('--port');
   const port = portArg !== -1 ? parseInt(process.argv[portArg + 1]!, 10) : undefined;
@@ -17,13 +22,13 @@ if (process.argv[2] === 'daemon') {
   await new Promise(() => {}); // block forever
 }
 
-// ── MCP Server (stdio mode) ─────────────────────────────────────────────────
+// ── MCP Server (stdio mode — stdin is piped from an AI tool) ────────────────
 
-import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
-import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
-import { VERSION, ensureDir } from '@useai/shared';
-import { SessionState } from './session-state.js';
-import { registerTools } from './register-tools.js';
+const { McpServer } = await import('@modelcontextprotocol/sdk/server/mcp.js');
+const { StdioServerTransport } = await import('@modelcontextprotocol/sdk/server/stdio.js');
+const { VERSION, ensureDir } = await import('@useai/shared');
+const { SessionState } = await import('./session-state.js');
+const { registerTools } = await import('./register-tools.js');
 
 const session = new SessionState();
 const server = new McpServer({

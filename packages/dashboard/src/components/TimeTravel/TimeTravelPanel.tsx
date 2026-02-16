@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
-import { RotateCcw, ChevronLeft, ChevronRight, Edit2 } from 'lucide-react';
+import { RotateCcw, ChevronLeft, ChevronRight, Edit2, Calendar, Clock } from 'lucide-react';
 import { TimeScrubber } from './TimeScrubber';
 import { SCALE_MS, SCALE_LABELS } from './types';
 import type { TimeScale } from './types';
@@ -196,68 +196,73 @@ export function TimeTravelPanel({
   };
 
   return (
-    <div className="flex flex-col bg-bg-surface-1 border border-border rounded-xl overflow-hidden mb-6">
+    <div className="flex flex-col bg-bg-surface-1/40 border border-border/50 rounded-2xl overflow-hidden mb-8 shadow-xl backdrop-blur-md">
       {/* Top bar */}
-      <div className="flex items-center justify-between px-4 py-3 border-b border-border">
+      <div className="flex flex-col md:flex-row md:items-center justify-between px-6 py-5 border-b border-border/50 gap-6">
         {/* Left: Time + date display */}
-        <div className="flex flex-col items-start gap-1">
-          <div className="flex items-center gap-2 h-7">
-            {isEditingTime ? (
-              <input
-                ref={timeInputRef}
-                type="text"
-                value={timeInput}
-                onChange={(e) => setTimeInput(e.target.value)}
-                onBlur={commitTimeEdit}
-                onKeyDown={handleTimeKeyDown}
-                className="text-lg font-mono font-semibold tracking-tight bg-bg-surface-2 border border-accent rounded px-1 -ml-1.5 w-[140px] outline-none text-text-primary"
-              />
-            ) : (
-              <button
-                onClick={startEditingTime}
-                className="group flex items-center gap-2 hover:bg-bg-surface-2 rounded px-1 -ml-1.5 w-[140px] transition-colors cursor-text"
-                title="Click to edit time"
-              >
-                <span
-                  className={`text-lg font-mono font-semibold tracking-tight tabular-nums ${isLive ? 'text-text-primary' : 'text-accent'}`}
+        <div className="flex flex-col items-start gap-1.5">
+          <div className="flex items-center gap-3">
+            <div className="flex items-center gap-2 h-8">
+              {isEditingTime ? (
+                <input
+                  ref={timeInputRef}
+                  type="text"
+                  value={timeInput}
+                  onChange={(e) => setTimeInput(e.target.value)}
+                  onBlur={commitTimeEdit}
+                  onKeyDown={handleTimeKeyDown}
+                  className="text-2xl font-mono font-bold tracking-tight bg-bg-surface-2 border border-accent rounded-lg px-2 -ml-2 w-[165px] outline-none text-text-primary shadow-[0_0_10px_rgba(99,102,241,0.2)]"
+                />
+              ) : (
+                <button
+                  onClick={startEditingTime}
+                  className="group flex items-center gap-2 hover:bg-bg-surface-2/50 rounded-lg px-2 -ml-2 py-1 transition-all cursor-text"
+                  title="Click to edit time"
                 >
-                  {new Date(effectiveTime).toLocaleTimeString([], {
-                    hour12: true,
-                    hour: '2-digit',
-                    minute: '2-digit',
-                    second: '2-digit',
-                  })}
-                </span>
-              </button>
-            )}
+                  <Clock className={`w-5 h-5 ${isLive ? 'text-text-muted' : 'text-accent'}`} />
+                  <span
+                    className={`text-2xl font-mono font-bold tracking-tight tabular-nums ${isLive ? 'text-text-primary' : 'text-accent'}`}
+                  >
+                    {new Date(effectiveTime).toLocaleTimeString([], {
+                      hour12: true,
+                      hour: '2-digit',
+                      minute: '2-digit',
+                      second: '2-digit',
+                    })}
+                  </span>
+                </button>
+              )}
 
-            <button
-              onClick={isEditingTime ? commitTimeEdit : startEditingTime}
-              className={`p-0.5 rounded transition-colors flex-shrink-0 ${
-                isEditingTime
-                  ? 'text-accent hover:text-accent-bright'
-                  : 'text-text-muted hover:text-text-primary'
-              }`}
-              title={isEditingTime ? 'Confirm time' : 'Edit time'}
-            >
-              <Edit2 className="w-3 h-3" />
-            </button>
+              <button
+                onClick={isEditingTime ? commitTimeEdit : startEditingTime}
+                className={`p-1.5 rounded-lg transition-colors flex-shrink-0 ${
+                  isEditingTime
+                    ? 'bg-accent text-white hover:bg-accent-bright'
+                    : 'text-text-muted hover:text-text-primary hover:bg-bg-surface-2'
+                }`}
+                title={isEditingTime ? 'Confirm time' : 'Edit time'}
+              >
+                <Edit2 className="w-3.5 h-3.5" />
+              </button>
+            </div>
 
             {isLive ? (
-              <span className="px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider bg-[#1a2e1a] text-success rounded-full animate-pulse select-none">
+              <div className="flex items-center gap-1.5 px-2.5 py-1 text-[10px] font-bold uppercase tracking-widest bg-success/10 text-success rounded-full border border-success/20 shadow-[0_0_10px_rgba(16,185,129,0.1)]">
+                <span className="w-1.5 h-1.5 rounded-full bg-success animate-pulse" />
                 Live
-              </span>
+              </div>
             ) : (
-              <span className="px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider bg-[#2e2a1a] text-accent rounded-full select-none">
+              <div className="flex items-center gap-1.5 px-2.5 py-1 text-[10px] font-bold uppercase tracking-widest bg-accent/10 text-accent rounded-full border border-accent/20">
                 History
-              </span>
+              </div>
             )}
           </div>
 
           {/* Date display */}
-          <div className="text-xs text-text-muted font-medium px-1 -ml-0.5">
+          <div className="flex items-center gap-2 text-sm text-text-secondary font-medium px-0.5">
+            <Calendar className="w-3.5 h-3.5 text-text-muted" />
             {new Date(effectiveTime).toLocaleDateString([], {
-              weekday: 'long',
+              weekday: 'short',
               month: 'long',
               day: 'numeric',
               year: 'numeric',
@@ -266,53 +271,55 @@ export function TimeTravelPanel({
         </div>
 
         {/* Right: Controls */}
-        <div className="flex items-center gap-2">
+        <div className="flex flex-col sm:flex-row items-center gap-4">
           {/* Scale buttons */}
-          <div className="flex items-center bg-bg-surface-2 rounded-lg p-0.5 mr-2">
+          <div className="flex items-center bg-bg-surface-2/50 border border-border/50 rounded-xl p-1 shadow-inner">
             {SCALES.map((s) => (
               <button
                 key={s}
                 onClick={() => onScaleChange(s)}
-                className={`px-2 py-1 text-xs font-medium rounded-md transition-all ${
+                className={`px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider rounded-lg transition-all ${
                   scale === s
-                    ? 'bg-bg-surface-3 text-text-primary shadow-sm'
-                    : 'text-text-muted hover:text-text-primary'
+                    ? 'bg-accent text-white shadow-lg shadow-accent/20'
+                    : 'text-text-muted hover:text-text-primary hover:bg-bg-surface-2'
                 }`}
                 title={SCALE_LABELS[s]}
               >
-                {s.toUpperCase()}
+                {s}
               </button>
             ))}
           </div>
 
           {/* Nav arrows + Return to Now */}
-          <div className="flex items-center gap-1">
+          <div className="flex items-center gap-2">
             {!isLive && (
               <button
                 onClick={() => onChange(null)}
-                className="flex items-center gap-1.5 px-3 py-1.5 mr-1 text-xs font-medium bg-[#2e2a1a] hover:bg-[#3e3520] text-accent rounded-md transition-colors"
+                className="group flex items-center gap-2 px-4 py-2 text-[10px] font-bold uppercase tracking-widest bg-accent/10 hover:bg-accent text-accent hover:text-white rounded-xl transition-all border border-accent/20"
               >
-                <RotateCcw className="w-3.5 h-3.5" />
-                Return to Now
+                <RotateCcw className="w-3.5 h-3.5 group-hover:-rotate-90 transition-transform duration-500" />
+                Live
               </button>
             )}
 
-            <button
-              onClick={() => handleJump(-SCALE_MS[scale])}
-              className="p-1.5 text-text-muted hover:text-text-primary hover:bg-bg-surface-2 rounded-md transition-colors"
-              title={`Back ${SCALE_LABELS[scale]}`}
-            >
-              <ChevronLeft className="w-4 h-4" />
-            </button>
+            <div className="flex items-center gap-1 bg-bg-surface-2/50 border border-border/50 rounded-xl p-1">
+              <button
+                onClick={() => handleJump(-SCALE_MS[scale])}
+                className="p-2 text-text-muted hover:text-text-primary hover:bg-bg-surface-2 rounded-lg transition-colors"
+                title={`Back ${SCALE_LABELS[scale]}`}
+              >
+                <ChevronLeft className="w-4 h-4" />
+              </button>
 
-            <button
-              onClick={() => handleJump(SCALE_MS[scale])}
-              className="p-1.5 text-text-muted hover:text-text-primary hover:bg-bg-surface-2 rounded-md transition-colors disabled:opacity-30 disabled:cursor-not-allowed"
-              title={`Forward ${SCALE_LABELS[scale]}`}
-              disabled={isLive || effectiveTime >= Date.now() - 1000}
-            >
-              <ChevronRight className="w-4 h-4" />
-            </button>
+              <button
+                onClick={() => handleJump(SCALE_MS[scale])}
+                className="p-2 text-text-muted hover:text-text-primary hover:bg-bg-surface-2 rounded-lg transition-colors disabled:opacity-20 disabled:cursor-not-allowed"
+                title={`Forward ${SCALE_LABELS[scale]}`}
+                disabled={isLive || effectiveTime >= Date.now() - 1000}
+              >
+                <ChevronRight className="w-4 h-4" />
+              </button>
+            </div>
           </div>
         </div>
       </div>

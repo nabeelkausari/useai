@@ -30,6 +30,18 @@ function readBody(req: IncomingMessage): Promise<string> {
   });
 }
 
+/** Deduplicate sessions by session_id, keeping the longest (latest sealed) entry */
+function deduplicateSessions(sessions: SessionSeal[]): SessionSeal[] {
+  const map = new Map<string, SessionSeal>();
+  for (const s of sessions) {
+    const existing = map.get(s.session_id);
+    if (!existing || s.duration_seconds > existing.duration_seconds) {
+      map.set(s.session_id, s);
+    }
+  }
+  return [...map.values()];
+}
+
 function calculateStreak(sessions: SessionSeal[]): number {
   if (sessions.length === 0) return 0;
 
@@ -65,7 +77,7 @@ function calculateStreak(sessions: SessionSeal[]): number {
 
 export function handleLocalSessions(_req: IncomingMessage, res: ServerResponse): void {
   try {
-    const sessions = readJson<SessionSeal[]>(SESSIONS_FILE, []);
+    const sessions = deduplicateSessions(readJson<SessionSeal[]>(SESSIONS_FILE, []));
     json(res, 200, sessions);
   } catch (err) {
     json(res, 500, { error: (err as Error).message });
@@ -76,7 +88,7 @@ export function handleLocalSessions(_req: IncomingMessage, res: ServerResponse):
 
 export function handleLocalStats(_req: IncomingMessage, res: ServerResponse): void {
   try {
-    const sessions = readJson<SessionSeal[]>(SESSIONS_FILE, []);
+    const sessions = deduplicateSessions(readJson<SessionSeal[]>(SESSIONS_FILE, []));
 
     let totalSeconds = 0;
     let filesTouched = 0;
@@ -168,8 +180,8 @@ export async function handleLocalSync(req: IncomingMessage, res: ServerResponse)
       'Authorization': `Bearer ${token}`,
     };
 
-    // Sync sessions
-    const sessions = readJson<SessionSeal[]>(SESSIONS_FILE, []);
+    // Sync sessions (deduplicated)
+    const sessions = deduplicateSessions(readJson<SessionSeal[]>(SESSIONS_FILE, []));
     const sessionsRes = await fetch('https://api.useai.dev/api/sync', {
       method: 'POST',
       headers,

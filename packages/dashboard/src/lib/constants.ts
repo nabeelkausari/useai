@@ -22,6 +22,8 @@ export const TOOL_DISPLAY_NAMES: Record<string, string> = {
   cody: 'Sourcegraph Cody',
   tabby: 'TabbyML',
   roo: 'Roo Code',
+  mcp: 'MCP Client',
+  'gemini-cli': 'Gemini CLI',
 };
 
 export const TOOL_INITIALS: Record<string, string> = {
@@ -35,6 +37,8 @@ export const TOOL_INITIALS: Record<string, string> = {
   cody: 'Cy',
   tabby: 'Tb',
   roo: 'Ro',
+  mcp: 'MC',
+  'gemini-cli': 'GC',
 };
 
 export const CATEGORY_COLORS: Record<string, string> = {

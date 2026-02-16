@@ -42,7 +42,7 @@ export function SessionList({ sessions, milestones, filters }: SessionListProps)
   }
 
   return (
-    <div className="border border-border rounded-lg mb-4 overflow-hidden">
+    <div className="space-y-1 mb-4">
       {groups.map((g, i) => (
         <SessionCard
           key={g.session.session_id}

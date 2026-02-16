@@ -7,6 +7,7 @@ import {
   isProcessRunning,
   fetchDaemonHealth,
   killDaemon,
+  findPidsByPort,
   ensureDaemon,
   detectPlatform,
   installAutostart,
@@ -62,23 +63,28 @@ const startCommand = new Command('start')
 
 const stopCommand = new Command('stop')
   .description('Stop the UseAI daemon')
-  .action(async () => {
+  .option('-p, --port <port>', 'Port to stop daemon on', String(DAEMON_PORT))
+  .action(async (opts) => {
+    const port = parseInt(opts.port, 10);
     const pid = readPidFile();
 
-    if (!pid) {
-      console.log(chalk.dim('  Daemon is not running (no PID file found)'));
+    if (pid && isProcessRunning(pid.pid)) {
+      console.log(chalk.dim(`  Stopping daemon (PID ${pid.pid})...`));
+      await killDaemon();
+      console.log(chalk.green(`  ✓ Daemon stopped`));
       return;
     }
 
-    if (!isProcessRunning(pid.pid)) {
-      console.log(chalk.dim('  Daemon is not running (stale PID file)'));
-      await killDaemon(); // cleans up PID file
+    // PID file stale or missing — check if something is on the port
+    const pids = findPidsByPort(port);
+    if (pids.length > 0) {
+      console.log(chalk.dim(`  Stopping daemon on port ${port} (PIDs: ${pids.join(', ')})...`));
+      await killDaemon();
+      console.log(chalk.green(`  ✓ Daemon stopped`));
       return;
     }
 
-    console.log(chalk.dim(`  Stopping daemon (PID ${pid.pid})...`));
-    await killDaemon();
-    console.log(chalk.green(`  ✓ Daemon stopped`));
+    console.log(chalk.dim('  Daemon is not running'));
   });
 
 // ── daemon status ──────────────────────────────────────────────────────────────

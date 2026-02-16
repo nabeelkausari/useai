@@ -1,6 +1,7 @@
 import { useState, useCallback } from 'react';
 import type { LocalConfig } from '../lib/api';
 import { postSendOtp, postVerifyOtp, postSync } from '../lib/api';
+import { RefreshCw, User, Mail, ShieldCheck } from 'lucide-react';
 
 interface SyncFooterProps {
   config: LocalConfig | null;
@@ -50,20 +51,31 @@ export function SyncFooter({ config, onRefresh }: SyncFooterProps) {
     };
 
     return (
-      <div className="flex items-center justify-between px-3 py-2 mt-6 border-t border-border/30">
-        <span className="text-xs text-text-muted font-mono">{config.email}</span>
+      <div className="flex flex-col sm:flex-row items-center justify-between gap-4 p-4 mt-12 bg-bg-surface-1/50 rounded-2xl border border-border/50 backdrop-blur-sm">
         <div className="flex items-center gap-3">
-          <span className="text-xs text-text-muted">
-            Last sync: {formatLastSync(config.last_sync_at)}
-          </span>
+          <div className="w-8 h-8 rounded-full bg-accent/10 flex items-center justify-center border border-accent/20">
+            <User className="w-4 h-4 text-accent" />
+          </div>
+          <div className="flex flex-col">
+            <span className="text-xs font-bold text-text-primary">{config.email}</span>
+            <span className="text-[10px] text-text-muted font-mono uppercase tracking-tighter">
+              Last sync: {formatLastSync(config.last_sync_at)}
+            </span>
+          </div>
+        </div>
+        
+        <div className="flex items-center gap-4">
           {msg && (
-            <span className="text-xs text-accent">{msg}</span>
+            <span className={`text-[10px] font-bold uppercase tracking-widest ${msg === 'Synced!' ? 'text-success' : 'text-error'}`}>
+              {msg}
+            </span>
           )}
           <button
             onClick={handleSync}
             disabled={loading}
-            className="text-xs font-medium text-accent hover:text-accent-bright transition-colors disabled:opacity-50 cursor-pointer"
+            className="group flex items-center gap-2 px-4 py-2 bg-accent hover:bg-accent-bright text-white text-xs font-bold rounded-lg transition-all duration-300 shadow-lg shadow-accent/20 disabled:opacity-50 cursor-pointer overflow-hidden relative"
           >
+            <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : 'group-hover:rotate-180 transition-transform duration-500'}`} />
             {loading ? 'Syncing...' : 'Sync Now'}
           </button>
         </div>
@@ -101,30 +113,39 @@ export function SyncFooter({ config, onRefresh }: SyncFooterProps) {
   }, [email, otp, onRefresh]);
 
   return (
-    <div className="flex items-center justify-between px-3 py-2 mt-6 border-t border-border/30">
-      <span className="text-xs text-text-muted">Sign in to sync</span>
+    <div className="flex flex-col sm:flex-row items-center justify-between gap-4 p-4 mt-12 bg-bg-surface-1/50 rounded-2xl border border-border/50 backdrop-blur-sm">
+      <div className="flex items-center gap-3">
+        <div className="w-8 h-8 rounded-full bg-bg-surface-2 flex items-center justify-center border border-border">
+          <ShieldCheck className="w-4 h-4 text-text-muted" />
+        </div>
+        <span className="text-xs font-bold text-text-secondary uppercase tracking-widest">Sign in to sync</span>
+      </div>
+
       <div className="flex items-center gap-2">
-        {msg && <span className="text-xs text-error">{msg}</span>}
+        {msg && <span className="text-[10px] font-bold text-error uppercase tracking-widest mr-2">{msg}</span>}
         {step === 'email' ? (
-          <>
+          <div className="flex items-center bg-bg-base border border-border rounded-lg overflow-hidden focus-within:border-accent/50 focus-within:ring-1 focus-within:ring-accent/50 transition-all">
+            <div className="pl-3 py-2">
+              <Mail className="w-3.5 h-3.5 text-text-muted" />
+            </div>
             <input
               type="email"
               placeholder="you@email.com"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               onKeyDown={(e) => e.key === 'Enter' && handleSendOtp()}
-              className="px-2 py-1 text-xs bg-bg-base border border-border rounded text-text-primary outline-none focus:border-accent w-40 placeholder:text-text-muted/50"
+              className="px-3 py-2 text-xs bg-transparent text-text-primary outline-none w-40 placeholder:text-text-muted/50"
             />
             <button
               onClick={handleSendOtp}
               disabled={loading || !email.includes('@')}
-              className="text-xs font-medium text-accent hover:text-accent-bright transition-colors disabled:opacity-50 cursor-pointer"
+              className="px-4 py-2 bg-bg-surface-2 hover:bg-bg-surface-3 text-text-primary text-[10px] font-bold uppercase tracking-wider transition-colors disabled:opacity-50 cursor-pointer border-l border-border"
             >
-              {loading ? 'Sending...' : 'Send Code'}
+              {loading ? '...' : 'Send'}
             </button>
-          </>
+          </div>
         ) : (
-          <>
+          <div className="flex items-center bg-bg-base border border-border rounded-lg overflow-hidden focus-within:border-accent/50 focus-within:ring-1 focus-within:ring-accent/50 transition-all">
             <input
               type="text"
               maxLength={6}
@@ -135,16 +156,16 @@ export function SyncFooter({ config, onRefresh }: SyncFooterProps) {
               onChange={(e) => setOtp(e.target.value)}
               onKeyDown={(e) => e.key === 'Enter' && handleVerifyOtp()}
               autoFocus
-              className="px-2 py-1 text-xs bg-bg-base border border-border rounded text-text-primary text-center font-mono tracking-widest outline-none focus:border-accent w-24 placeholder:text-text-muted/50"
+              className="px-4 py-2 text-xs bg-transparent text-text-primary text-center font-mono tracking-widest outline-none w-32 placeholder:text-text-muted/50"
             />
             <button
               onClick={handleVerifyOtp}
               disabled={loading || otp.length !== 6}
-              className="text-xs font-medium text-accent hover:text-accent-bright transition-colors disabled:opacity-50 cursor-pointer"
+              className="px-4 py-2 bg-accent hover:bg-accent-bright text-white text-[10px] font-bold uppercase tracking-wider transition-colors disabled:opacity-50 cursor-pointer"
             >
-              {loading ? 'Verifying...' : 'Verify'}
+              {loading ? '...' : 'Verify'}
             </button>
-          </>
+          </div>
         )}
       </div>
     </div>

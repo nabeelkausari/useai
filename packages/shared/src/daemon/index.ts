@@ -4,6 +4,7 @@ export {
   isProcessRunning,
   checkDaemonHealth,
   fetchDaemonHealth,
+  findPidsByPort,
   killDaemon,
   ensureDaemon,
   type PidFileData,

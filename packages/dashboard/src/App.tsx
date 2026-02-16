@@ -93,49 +93,70 @@ export function App() {
   }
 
   return (
-    <div className="max-w-[960px] mx-auto px-4 py-6">
-      <Header health={health} timeContextLabel={timeContextLabel} />
+    <div className="min-h-screen bg-bg-base selection:bg-accent/30 selection:text-text-primary">
+      <div className="max-w-[1000px] mx-auto px-6 py-10">
+        <Header health={health} timeContextLabel={timeContextLabel} />
 
-      <TimeTravelPanel
-        value={timeTravelTime}
-        onChange={setTimeTravelTime}
-        scale={timeScale}
-        onScaleChange={setTimeScale}
-        sessions={sessions}
-        milestones={milestones}
-      />
+        <div className="space-y-1">
+          <TimeTravelPanel
+            value={timeTravelTime}
+            onChange={setTimeTravelTime}
+            scale={timeScale}
+            onScaleChange={setTimeScale}
+            sessions={sessions}
+            milestones={milestones}
+          />
 
-      <StatsBar
-        totalHours={stats.totalHours}
-        totalSessions={stats.totalSessions}
-        currentStreak={stats.currentStreak}
-        filesTouched={stats.filesTouched}
-      />
+          <StatsBar
+            totalHours={stats.totalHours}
+            totalSessions={stats.totalSessions}
+            currentStreak={stats.currentStreak}
+            filesTouched={stats.filesTouched}
+          />
 
-      <SummaryChips stats={stats} />
+          <div className="grid grid-cols-1 lg:grid-cols-1 gap-8">
+            <div>
+              <SummaryChips stats={stats} />
 
-      <FilterChips
-        sessions={filteredSessions}
-        filters={filters}
-        onFilterChange={setFilter}
-      />
+              <FilterChips
+                sessions={filteredSessions}
+                filters={filters}
+                onFilterChange={setFilter}
+              />
 
-      <SessionList
-        sessions={filteredSessions}
-        milestones={filteredMilestones}
-        filters={filters}
-      />
+              <div className="space-y-4">
+                <div className="flex items-center justify-between px-1">
+                  <h2 className="text-sm font-bold text-text-muted uppercase tracking-widest">
+                    Activity Feed
+                  </h2>
+                  <span className="text-[10px] text-text-muted font-mono bg-bg-surface-2 px-2 py-0.5 rounded">
+                    {filteredSessions.length} Sessions
+                  </span>
+                </div>
+                
+                <SessionList
+                  sessions={filteredSessions}
+                  milestones={filteredMilestones}
+                  filters={filters}
+                />
+              </div>
+            </div>
+          </div>
 
-      <ActivityStrip
-        sessions={sessions}
-        timeScale={timeScale}
-        effectiveTime={effectiveTime}
-        isLive={isLive}
-        onDayClick={handleDayClick}
-        highlightDate={highlightDate}
-      />
+          <div className="mt-12">
+            <ActivityStrip
+              sessions={sessions}
+              timeScale={timeScale}
+              effectiveTime={effectiveTime}
+              isLive={isLive}
+              onDayClick={handleDayClick}
+              highlightDate={highlightDate}
+            />
+          </div>
 
-      <SyncFooter config={config} onRefresh={loadAll} />
+          <SyncFooter config={config} onRefresh={loadAll} />
+        </div>
+      </div>
     </div>
   );
 }

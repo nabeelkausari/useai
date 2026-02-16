@@ -1,7 +1,8 @@
 import { useState } from 'react';
-import { ChevronDown, ChevronRight } from 'lucide-react';
+import { ChevronDown, Clock, Lock } from 'lucide-react';
+import { motion, AnimatePresence } from 'motion/react';
 import type { SessionSeal, Milestone } from '../lib/api';
-import { TOOL_COLORS, TOOL_INITIALS, CATEGORY_COLORS } from '../lib/constants';
+import { TOOL_COLORS, TOOL_INITIALS, CATEGORY_COLORS, TOOL_DISPLAY_NAMES } from '../lib/constants';
 
 function formatTimeRange(startIso: string, endIso: string): string {
   const fmt = (iso: string) => {
@@ -29,19 +30,19 @@ function fmtMinutes(mins: number): string {
 }
 
 const BADGE_CLASSES: Record<string, string> = {
-  feature: 'bg-[#2a3520] text-[#4ade80]',
-  bugfix: 'bg-[#3a2020] text-[#f87171]',
-  refactor: 'bg-[#202a3a] text-[#a78bfa]',
-  test: 'bg-[#202535] text-[#38bdf8]',
-  docs: 'bg-[#2a2820] text-[#c4a854]',
-  setup: 'bg-[#252520] text-[#b0a070]',
-  deployment: 'bg-[#202525] text-[#70b0a0]',
+  feature: 'bg-success/10 text-success border-success/20',
+  bugfix: 'bg-error/10 text-error border-error/20',
+  refactor: 'bg-purple/10 text-purple border-purple/20',
+  test: 'bg-blue/10 text-blue border-blue/20',
+  docs: 'bg-accent/10 text-accent border-accent/20',
+  setup: 'bg-text-muted/10 text-text-muted border-text-muted/20',
+  deployment: 'bg-emerald/10 text-emerald border-emerald/20',
 };
 
 function CategoryBadge({ category }: { category: string }) {
-  const cls = BADGE_CLASSES[category] ?? 'bg-[#252525] text-[#9c9588]';
+  const cls = BADGE_CLASSES[category] ?? 'bg-bg-surface-2 text-text-secondary border-border';
   return (
-    <span className={`text-[0.7rem] px-2 py-0.5 rounded font-mono uppercase tracking-wide font-semibold ${cls}`}>
+    <span className={`text-[10px] px-2 py-0.5 rounded-full border font-medium uppercase tracking-wider ${cls}`}>
       {category}
     </span>
   );
@@ -55,117 +56,136 @@ interface SessionCardProps {
 
 export function SessionCard({ session, milestones, defaultExpanded = false }: SessionCardProps) {
   const [expanded, setExpanded] = useState(defaultExpanded);
-  const color = TOOL_COLORS[session.client] ?? '#9c9588';
+  const color = TOOL_COLORS[session.client] ?? '#91919a';
   const initials = TOOL_INITIALS[session.client] ?? session.client.slice(0, 2).toUpperCase();
   const hasMilestones = milestones.length > 0;
 
+  // Determine display title
+  const UNTITLED_PROJECTS = ['untitled', 'mcp', 'unknown', 'default', 'none', 'null', 'undefined'];
+  const rawProject = session.project?.trim() || '';
+  const isUntitled = !rawProject || UNTITLED_PROJECTS.includes(rawProject.toLowerCase());
+  
+  const firstMilestone = milestones[0];
+  let displayTitle = rawProject || 'Untitled Session';
+  let isPrivateTitle = false;
+
+  if (isUntitled && firstMilestone) {
+    displayTitle = firstMilestone.private_title || firstMilestone.title;
+    isPrivateTitle = !!firstMilestone.private_title;
+  } else if (isUntitled && !firstMilestone) {
+    // If no project and no milestones, show Client + Task Type (e.g. "Claude Code Coding")
+    const clientName = TOOL_DISPLAY_NAMES[session.client] ?? session.client;
+    const taskType = session.task_type.charAt(0).toUpperCase() + session.task_type.slice(1);
+    displayTitle = `${clientName} ${taskType}`;
+  }
+
   return (
-    <div className="border-b border-border last:border-b-0">
+    <div className={`mb-1.5 rounded-lg border transition-all duration-200 ${
+      expanded ? 'bg-bg-surface-1 border-border-accent' : 'bg-bg-surface-1/30 border-border hover:border-border-accent/50'
+    }`}>
       <button
-        className="w-full flex items-center gap-3 px-3 py-2.5 hover:bg-bg-surface-2/50 transition-colors text-left"
+        className="w-full flex items-center gap-3 px-3 py-2 text-left"
         onClick={() => hasMilestones && setExpanded(!expanded)}
         style={{ cursor: hasMilestones ? 'pointer' : 'default' }}
       >
-        {/* Client avatar */}
-        <span
-          className="w-6 h-6 rounded-full flex items-center justify-center text-[10px] font-bold font-mono flex-shrink-0"
-          style={{ backgroundColor: `${color}15`, color }}
+        {/* Client avatar - Slightly larger than previous compact version */}
+        <div
+          className="w-8 h-8 rounded-md flex items-center justify-center text-[11px] font-bold font-mono flex-shrink-0"
+          style={{ backgroundColor: `${color}15`, color, border: `1px solid ${color}20` }}
         >
           {initials}
-        </span>
+        </div>
 
-        {/* Time range */}
-        <span className="text-xs font-mono text-text-secondary whitespace-nowrap flex-shrink-0">
-          {formatTimeRange(session.started_at, session.ended_at)}
-        </span>
-
-        {/* Duration */}
-        <span className="text-xs font-mono text-text-muted flex-shrink-0">
-          {formatDuration(session.duration_seconds)}
-        </span>
-
-        {/* Tags */}
-        <div className="flex items-center gap-1.5 flex-1 min-w-0 overflow-hidden">
-          {session.project && (
-            <span className="text-[0.68rem] px-1.5 py-0.5 rounded bg-bg-surface-2 text-accent-dim font-mono flex-shrink-0">
-              {session.project}
+        <div className="flex-1 min-w-0">
+          <div className="flex items-center gap-2">
+            {isPrivateTitle && (
+              <Lock className="w-3 h-3 text-accent-dim flex-shrink-0" />
+            )}
+            <span className="text-sm font-bold truncate text-text-primary">
+              {displayTitle}
             </span>
-          )}
+            <span className="text-[10px] text-text-muted font-mono bg-bg-surface-2 px-1.5 rounded uppercase tracking-tighter">
+              {session.client}
+            </span>
+          </div>
+          
+          <div className="flex items-center gap-3 text-xs text-text-muted font-medium mt-0.5">
+            <span className="flex items-center gap-1">
+              <Clock className="w-3.5 h-3.5 opacity-70" />
+              {formatDuration(session.duration_seconds)}
+            </span>
+            <span className="text-[10px] opacity-60 font-mono">
+              {formatTimeRange(session.started_at, session.ended_at).split(' — ')[0]}
+            </span>
+          </div>
+        </div>
+
+        {/* Minimal Tags */}
+        <div className="hidden sm:flex items-center gap-2 mr-1">
           {session.languages.length > 0 && (
-            <span className="text-[0.68rem] text-text-muted font-mono truncate">
-              {session.languages.join(', ')}
+            <span className="text-[10px] font-mono text-text-muted/70 bg-bg-surface-2/50 px-1.5 py-0.5 rounded">
+              {session.languages[0]}
+            </span>
+          )}
+          {hasMilestones && (
+            <span className="text-[10px] font-bold text-accent/80 bg-accent/5 px-2 py-0.5 rounded border border-accent/10">
+              {milestones.length}
             </span>
           )}
         </div>
 
-        {/* Milestones count + chevron */}
-        <div className="flex items-center gap-1.5 flex-shrink-0">
-          {hasMilestones && (
-            <span className="text-xs font-mono text-text-muted">
-              {milestones.length} milestone{milestones.length !== 1 ? 's' : ''}
-            </span>
-          )}
-          {hasMilestones ? (
-            expanded ? (
-              <ChevronDown className="w-3.5 h-3.5 text-text-muted" />
-            ) : (
-              <ChevronRight className="w-3.5 h-3.5 text-text-muted" />
-            )
-          ) : (
-            <span className="w-3.5" />
-          )}
-        </div>
+        {/* Compact Chevron */}
+        {hasMilestones && (
+          <div className={`transition-transform duration-200 ${expanded ? 'rotate-180 text-accent' : 'text-text-muted'}`}>
+            <ChevronDown className="w-4 h-4" />
+          </div>
+        )}
       </button>
 
-      {/* Expanded milestones */}
-      {expanded && hasMilestones && (
-        <div className="pl-12 pr-3 pb-2">
-          {milestones.map((m) => {
-            const hasPrivate = !!m.private_title;
-            const displayTitle = hasPrivate ? m.private_title : m.title;
-            const dur = fmtMinutes(m.duration_minutes);
+      {/* Condensed expanded milestones */}
+      <AnimatePresence>
+        {expanded && hasMilestones && (
+          <motion.div 
+            initial={{ height: 0, opacity: 0 }}
+            animate={{ height: 'auto', opacity: 1 }}
+            exit={{ height: 0, opacity: 0 }}
+            transition={{ duration: 0.2 }}
+            className="overflow-hidden"
+          >
+            <div className="px-3 pb-3 pt-1 space-y-1">
+              <div className="h-px bg-border/30 mb-2 mx-1" />
+              {milestones.map((m) => {
+                const hasPrivate = !!m.private_title;
+                const displayTitle = hasPrivate ? m.private_title : m.title;
+                const dur = fmtMinutes(m.duration_minutes);
 
-            return (
-              <div
-                key={m.id}
-                className="flex items-start gap-3 py-1.5 border-t border-border/50"
-              >
-                <div
-                  className="w-2 h-2 rounded-full mt-1.5 flex-shrink-0"
-                  style={{ backgroundColor: CATEGORY_COLORS[m.category] ?? '#9c9588' }}
-                />
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-center gap-1.5">
-                    {hasPrivate && (
-                      <svg className="w-3 h-3 text-accent-dim opacity-70 flex-shrink-0" viewBox="0 0 16 16" fill="currentColor">
-                        <path d="M4 7V5a4 4 0 118 0v2h1a1 1 0 011 1v6a1 1 0 01-1 1H3a1 1 0 01-1-1V8a1 1 0 011-1h1zm2-2v2h4V5a2 2 0 10-4 0z" />
-                      </svg>
-                    )}
-                    <span className="text-sm text-text-primary truncate">{displayTitle}</span>
-                  </div>
-                  {hasPrivate && (
-                    <div className="flex items-center gap-1 mt-0.5 text-xs text-text-muted">
-                      <svg className="w-2.5 h-2.5 opacity-50" viewBox="0 0 16 16" fill="currentColor">
-                        <path d="M8 0a8 8 0 100 16A8 8 0 008 0zm5.3 5H11a13 13 0 00-1-3.2A6 6 0 0113.3 5zM8 1.5c.7.9 1.2 2.1 1.5 3.5h-3C6.8 3.6 7.3 2.4 8 1.5z" />
-                      </svg>
-                      {m.title}
+                return (
+                  <div
+                    key={m.id}
+                    className="group flex items-center gap-3 p-1.5 rounded-md hover:bg-bg-surface-2/40 transition-colors"
+                  >
+                    <div
+                      className="w-1.5 h-1.5 rounded-full flex-shrink-0"
+                      style={{ backgroundColor: CATEGORY_COLORS[m.category] ?? '#9c9588' }}
+                    />
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center gap-1.5">
+                        <span className="text-xs font-medium text-text-secondary group-hover:text-text-primary truncate">
+                          {displayTitle}
+                        </span>
+                        <CategoryBadge category={m.category} />
+                      </div>
                     </div>
-                  )}
-                </div>
-                <div className="flex items-center gap-2 flex-shrink-0">
-                  <CategoryBadge category={m.category} />
-                  {m.complexity && (
-                    <span className="text-[0.7rem] text-text-muted font-mono">{m.complexity}</span>
-                  )}
-                  {dur && (
-                    <span className="text-[0.7rem] text-text-muted font-mono whitespace-nowrap">{dur}</span>
-                  )}
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      )}
+                    {dur && (
+                      <span className="text-[10px] text-text-muted font-mono">{dur}</span>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }

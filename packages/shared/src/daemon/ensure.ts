@@ -1,5 +1,5 @@
 import { existsSync, readFileSync, unlinkSync } from 'node:fs';
-import { spawn } from 'node:child_process';
+import { execSync, spawn } from 'node:child_process';
 import { DAEMON_PID_FILE, DAEMON_PORT, DAEMON_HEALTH_URL } from '../constants/paths.js';
 import { VERSION } from '../constants/version.js';
 import { resolveNpxPath } from './resolve-npx.js';
@@ -53,31 +53,58 @@ export async function fetchDaemonHealth(port?: number): Promise<Record<string, u
   }
 }
 
-/** Stop the daemon. SIGTERM first, SIGKILL after 5s if needed. */
-export async function killDaemon(): Promise<void> {
-  const pid = readPidFile();
-  if (!pid) return;
-
-  if (!isProcessRunning(pid.pid)) {
-    // Stale PID file
-    try { unlinkSync(DAEMON_PID_FILE); } catch { /* ignore */ }
-    return;
+/** Find PIDs listening on a given port using lsof (macOS/Linux). */
+export function findPidsByPort(port: number): number[] {
+  try {
+    const output = execSync(`lsof -ti :${port}`, { encoding: 'utf-8', timeout: 3000 });
+    return output
+      .trim()
+      .split('\n')
+      .map((s) => parseInt(s, 10))
+      .filter((n) => !isNaN(n) && n > 0);
+  } catch {
+    return [];
   }
+}
 
-  // SIGTERM for graceful shutdown
-  try { process.kill(pid.pid, 'SIGTERM'); } catch { return; }
+/** Kill a specific PID with SIGTERM, then SIGKILL after 5s if needed. */
+async function killPid(pid: number): Promise<void> {
+  if (!isProcessRunning(pid)) return;
 
-  // Wait up to 5s
+  try { process.kill(pid, 'SIGTERM'); } catch { return; }
+
   const start = Date.now();
   while (Date.now() - start < 5000) {
-    if (!isProcessRunning(pid.pid)) {
-      return;
-    }
+    if (!isProcessRunning(pid)) return;
     await new Promise((r) => setTimeout(r, 200));
   }
 
-  // Force kill
-  try { process.kill(pid.pid, 'SIGKILL'); } catch { /* ignore */ }
+  try { process.kill(pid, 'SIGKILL'); } catch { /* ignore */ }
+}
+
+/** Stop the daemon. Uses PID file first, falls back to port-based discovery. */
+export async function killDaemon(): Promise<void> {
+  const pidData = readPidFile();
+  const port = pidData?.port ?? DAEMON_PORT;
+
+  // Try PID file first
+  if (pidData && isProcessRunning(pidData.pid)) {
+    await killPid(pidData.pid);
+    try { if (existsSync(DAEMON_PID_FILE)) unlinkSync(DAEMON_PID_FILE); } catch { /* ignore */ }
+    return;
+  }
+
+  // Stale or missing PID file — clean it up
+  if (pidData) {
+    try { unlinkSync(DAEMON_PID_FILE); } catch { /* ignore */ }
+  }
+
+  // Fallback: find and kill whatever is listening on the daemon port
+  const pids = findPidsByPort(port);
+  if (pids.length > 0) {
+    await Promise.all(pids.map((p) => killPid(p)));
+  }
+
   try { if (existsSync(DAEMON_PID_FILE)) unlinkSync(DAEMON_PID_FILE); } catch { /* ignore */ }
 }
 

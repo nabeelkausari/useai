@@ -1,6 +1,6 @@
 {
   "name": "@devness/useai",
-  "version": "0.4.20",
+  "version": "0.4.27",
   "description": "Track your AI-assisted development workflow. MCP server that records usage metrics across all your AI tools.",
   "keywords": [
     "mcp",
@@ -31,6 +31,7 @@
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
     "dev": "tsc --watch",
+    "daemon": "pnpm run build && node dist/index.js daemon --port 19201",
     "bundle": "tsup src/index.ts --format esm --target node18 --no-splitting",
     "prepublishOnly": "pnpm run bundle",
     "typecheck": "tsc --noEmit",

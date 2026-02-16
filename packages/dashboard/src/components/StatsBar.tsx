@@ -1,4 +1,6 @@
 import { useEffect, useRef } from 'react';
+import { Clock, MousePointer2, Zap, FileCode2 } from 'lucide-react';
+import { motion } from 'motion/react';
 
 function animateCounter(
   el: HTMLSpanElement,
@@ -6,12 +8,12 @@ function animateCounter(
   decimals: number,
 ) {
   let startTime: number | null = null;
-  const duration = 600;
+  const duration = 800;
 
   function step(ts: number) {
     if (!startTime) startTime = ts;
     const progress = Math.min((ts - startTime) / duration, 1);
-    const eased = 1 - Math.pow(1 - progress, 3);
+    const eased = 1 - Math.pow(1 - progress, 4); // Quartic ease out
     const current = target * eased;
     el.textContent =
       decimals > 0 ? current.toFixed(decimals) : String(Math.round(current));
@@ -21,7 +23,21 @@ function animateCounter(
   requestAnimationFrame(step);
 }
 
-function Stat({ value, suffix, decimals = 0 }: { value: number; suffix: string; decimals?: number }) {
+function StatCard({ 
+  label, 
+  value, 
+  suffix, 
+  decimals = 0, 
+  icon: Icon,
+  delay = 0 
+}: { 
+  label: string;
+  value: number; 
+  suffix?: string; 
+  decimals?: number;
+  icon: any;
+  delay?: number;
+}) {
   const ref = useRef<HTMLSpanElement>(null);
   const prevValue = useRef(0);
 
@@ -34,17 +50,26 @@ function Stat({ value, suffix, decimals = 0 }: { value: number; suffix: string; 
   }, [value, decimals]);
 
   return (
-    <span className="flex items-center gap-1">
-      <span ref={ref} className="font-mono text-sm text-text-primary">
-        {decimals > 0 ? value.toFixed(decimals) : value}
-      </span>
-      <span className="text-xs text-text-muted">{suffix}</span>
-    </span>
+    <motion.div 
+      initial={{ opacity: 0, y: 10 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ delay }}
+      className="flex-1 min-w-[140px] p-4 rounded-xl bg-bg-surface-1 border border-border/50 flex flex-col gap-2 group hover:border-accent/30 transition-all duration-300"
+    >
+      <div className="flex items-center justify-between">
+        <div className="p-2 rounded-lg bg-bg-surface-2 group-hover:bg-accent/10 transition-colors">
+          <Icon className="w-4 h-4 text-text-muted group-hover:text-accent transition-colors" />
+        </div>
+        <span className="text-[10px] font-mono text-text-muted uppercase tracking-wider">{label}</span>
+      </div>
+      <div className="flex items-baseline gap-1 mt-1">
+        <span ref={ref} className="text-2xl font-bold text-text-primary tracking-tight">
+          {decimals > 0 ? value.toFixed(decimals) : value}
+        </span>
+        {suffix && <span className="text-xs text-text-muted font-medium">{suffix}</span>}
+      </div>
+    </motion.div>
   );
-}
-
-function Sep() {
-  return <span className="text-text-muted/30">|</span>;
 }
 
 interface StatsBarProps {
@@ -61,14 +86,34 @@ export function StatsBar({
   filesTouched,
 }: StatsBarProps) {
   return (
-    <div className="flex items-center gap-6 px-1 mb-4">
-      <Stat value={totalHours} suffix="total" decimals={1} />
-      <Sep />
-      <Stat value={totalSessions} suffix="sessions" />
-      <Sep />
-      <Stat value={currentStreak} suffix="d streak" />
-      <Sep />
-      <Stat value={filesTouched} suffix="files" />
+    <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8">
+      <StatCard 
+        label="Total Time" 
+        value={totalHours} 
+        suffix="hrs" 
+        decimals={1} 
+        icon={Clock}
+        delay={0.1}
+      />
+      <StatCard 
+        label="Sessions" 
+        value={totalSessions} 
+        icon={MousePointer2}
+        delay={0.2}
+      />
+      <StatCard 
+        label="Streak" 
+        value={currentStreak} 
+        suffix="days" 
+        icon={Zap}
+        delay={0.3}
+      />
+      <StatCard 
+        label="Files" 
+        value={filesTouched} 
+        icon={FileCode2}
+        delay={0.4}
+      />
     </div>
   );
 }
