@@ -219,6 +219,9 @@ importers:
 
   packages/mcp:
     dependencies:
+      '@devness/mcp-setup':
+        specifier: ^0.1.0
+        version: 0.1.0(@types/node@22.19.11)
       '@inquirer/prompts':
         specifier: ^8.2.1
         version: 8.2.1(@types/node@22.19.11)
@@ -228,12 +231,6 @@ importers:
       chalk:
         specifier: ^5.4.1
         version: 5.6.2
-      smol-toml:
-        specifier: ^1.6.0
-        version: 1.6.0
-      yaml:
-        specifier: ^2.8.2
-        version: 2.8.2
       zod:
         specifier: ^3.24.2
         version: 3.25.76
@@ -580,6 +577,10 @@ packages:
   '@colors/colors@1.5.0':
     resolution: {integrity: sha512-ooWCrlZP11i8GImSjTHYHLkvFDP48nS4+204nGb1RiX/WXYHmJA2III9/e2DWVabCESdW7hBAEzHRqUn9OUVvQ==}
     engines: {node: '>=0.1.90'}
+
+  '@devness/mcp-setup@0.1.0':
+    resolution: {integrity: sha512-FyfQoVno2XPZINGFwmzLtQ7B5QWBUG4xvXpNIl/p3ae6wpMRCuITdhmLrgbG0IwEcsazjN108b49iGtgN02SWA==}
+    engines: {node: '>=18'}
 
   '@drizzle-team/brocli@0.10.2':
     resolution: {integrity: sha512-z33Il7l5dKjUgGULTqBsQBQwckHh5AbIuxhdsIxDDiZAzBOrZO6q9ogcWC65kU382AfynTfgNumVcNIjuIua6w==}
@@ -5249,6 +5250,15 @@ snapshots:
 
   '@colors/colors@1.5.0':
     optional: true
+
+  '@devness/mcp-setup@0.1.0(@types/node@22.19.11)':
+    dependencies:
+      '@inquirer/prompts': 8.2.1(@types/node@22.19.11)
+      chalk: 5.6.2
+      smol-toml: 1.6.0
+      yaml: 2.8.2
+    transitivePeerDependencies:
+      - '@types/node'
 
   '@drizzle-team/brocli@0.10.2': {}
 
