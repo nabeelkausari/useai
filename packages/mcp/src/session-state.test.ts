@@ -143,10 +143,10 @@ describe('SessionState', () => {
       expect(state.chainTipHash).toBe(GENESIS_HASH);
     });
 
-    it('resets clientName to "unknown"', () => {
+    it('preserves clientName across reset', () => {
       state.clientName = 'claude-code';
       state.reset();
-      expect(state.clientName).toBe('unknown');
+      expect(state.clientName).toBe('claude-code');
     });
 
     it('resets sessionTaskType to "coding"', () => {

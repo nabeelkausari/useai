@@ -50,7 +50,7 @@ export class SessionState {
     this.heartbeatCount = 0;
     this.sessionRecordCount = 0;
     this.chainTipHash = GENESIS_HASH;
-    this.clientName = 'unknown';
+    // Preserve clientName — it's set once per MCP connection (handshake or env detection)
     this.sessionTaskType = 'coding';
   }
 

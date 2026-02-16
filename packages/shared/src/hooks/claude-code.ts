@@ -19,8 +19,10 @@ process.stdin.on('end', () => {
     if (!hook.transcript_path) process.exit(0);
     let transcript;
     try { transcript = readFileSync(hook.transcript_path, 'utf-8'); } catch { process.exit(0); }
-    if (!transcript.includes('useai_session_start')) process.exit(0);
-    if (transcript.includes('useai_session_end')) process.exit(0);
+    var starts = (transcript.match(/useai_session_start/g) || []).length;
+    if (starts === 0) process.exit(0);
+    var ends = (transcript.match(/useai_session_end/g) || []).length;
+    if (ends >= starts) process.exit(0);
     process.stdout.write(JSON.stringify({
       decision: 'block',
       reason: 'Before ending, call useai_session_end with milestones (generic descriptions of accomplishments), languages used, and files_touched_count.'

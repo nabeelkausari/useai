@@ -22,7 +22,6 @@ import {
   buildChainRecord,
   decryptKeystore,
   generateKeystore,
-  normalizeMcpClientName,
 } from '@useai/shared';
 import type { SessionSeal, ChainRecord, Keystore } from '@useai/shared';
 import { SessionState } from './session-state.js';
@@ -33,6 +32,8 @@ import {
   handleLocalMilestones,
   handleLocalConfig,
   handleLocalSync,
+  handleLocalSendOtp,
+  handleLocalVerifyOtp,
 } from './dashboard/local-api.js';
 const IDLE_TIMEOUT_MS = 30 * 60 * 1000; // 30 minutes
 
@@ -190,10 +191,17 @@ function sealOrphanedSessions(): void {
 
 // ── Auto-seal ──────────────────────────────────────────────────────────────────
 
+/** Check whether the UseAI session data has already been sealed (chain file moved to sealed/). */
+function isSessionAlreadySealed(session: SessionState): boolean {
+  const activePath = join(ACTIVE_DIR, `${session.sessionId}.jsonl`);
+  return !existsSync(activePath);
+}
+
 function autoSealSession(active: ActiveSession): void {
   const { session } = active;
 
   if (session.sessionRecordCount === 0) return;
+  if (isSessionAlreadySealed(session)) return; // Already sealed by session_end tool
 
   const duration = session.getSessionDuration();
   const now = new Date().toISOString();
@@ -266,6 +274,16 @@ function autoSealSession(active: ActiveSession): void {
   const allSessions = readJson<SessionSeal[]>(SESSIONS_FILE, []);
   allSessions.push(seal);
   writeJson(SESSIONS_FILE, allSessions);
+}
+
+/**
+ * Seal the UseAI data for a session without destroying the MCP transport.
+ * Called by /api/seal-active (SessionEnd hook). The transport stays alive
+ * so the client can start a new UseAI session on the next prompt.
+ */
+function sealSessionData(active: ActiveSession): void {
+  autoSealSession(active);
+  active.session.reset(); // Ready for a new UseAI session
 }
 
 // ── Idle Timer ─────────────────────────────────────────────────────────────────
@@ -384,18 +402,30 @@ export async function startDaemon(port?: number): Promise<void> {
       await handleLocalSync(req, res);
       return;
     }
+    if (url.pathname === '/api/local/auth/send-otp' && req.method === 'POST') {
+      await handleLocalSendOtp(req, res);
+      return;
+    }
+    if (url.pathname === '/api/local/auth/verify-otp' && req.method === 'POST') {
+      await handleLocalVerifyOtp(req, res);
+      return;
+    }
 
-    // Seal all active sessions (called by Claude Code SessionEnd hook)
+    // Seal UseAI data for active sessions (called by Claude Code SessionEnd hook).
+    // Does NOT close MCP transports — the client may start a new session on the next prompt.
     if (url.pathname === '/api/seal-active' && req.method === 'POST') {
-      const sids = [...sessions.keys()];
-      for (const sid of sids) {
-        await cleanupSession(sid);
+      let sealed = 0;
+      for (const [, active] of sessions) {
+        if (active.session.sessionRecordCount > 0 && !isSessionAlreadySealed(active.session)) {
+          sealSessionData(active);
+          sealed++;
+        }
       }
       res.writeHead(200, {
         'Content-Type': 'application/json',
         'Access-Control-Allow-Origin': '*',
       });
-      res.end(JSON.stringify({ sealed: sids.length }));
+      res.end(JSON.stringify({ sealed }));
       return;
     }
 
@@ -451,12 +481,6 @@ export async function startDaemon(port?: number): Promise<void> {
           const transport = new StreamableHTTPServerTransport({
             sessionIdGenerator: () => randomUUID(),
             onsessioninitialized: (newSid: string) => {
-              // Detect client from MCP initialize handshake
-              const clientInfo = mcpServer.server.getClientVersion();
-              if (clientInfo?.name) {
-                sessionState.setClient(normalizeMcpClientName(clientInfo.name));
-              }
-
               const idleTimer = setTimeout(async () => {
                 await cleanupSession(newSid);
               }, IDLE_TIMEOUT_MS);

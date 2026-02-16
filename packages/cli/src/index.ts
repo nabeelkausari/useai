@@ -10,6 +10,7 @@ import { purgeCommand } from './commands/purge.js';
 import { mcpCommand } from './commands/setup.js';
 import { daemonCommand } from './commands/daemon.js';
 import { serveCommand } from './commands/serve.js';
+import { loginCommand, logoutCommand } from './commands/login.js';
 
 const program = new Command();
 
@@ -27,5 +28,7 @@ program.addCommand(purgeCommand);
 program.addCommand(mcpCommand);
 program.addCommand(daemonCommand);
 program.addCommand(serveCommand);
+program.addCommand(loginCommand);
+program.addCommand(logoutCommand);
 
 program.parse();

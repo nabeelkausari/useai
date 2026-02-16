@@ -195,3 +195,75 @@ export async function handleLocalSync(req: IncomingMessage, res: ServerResponse)
     json(res, 500, { success: false, error: (err as Error).message });
   }
 }
+
+// ── Auth (proxy to useai.dev API) ────────────────────────────────────────────
+
+const USEAI_API = 'https://api.useai.dev';
+
+export async function handleLocalSendOtp(req: IncomingMessage, res: ServerResponse): Promise<void> {
+  try {
+    const raw = await readBody(req);
+    const body = raw ? JSON.parse(raw) : {};
+
+    const apiRes = await fetch(`${USEAI_API}/api/auth/send-otp`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: body.email }),
+    });
+
+    const data = await apiRes.json();
+
+    if (!apiRes.ok) {
+      json(res, apiRes.status, data);
+      return;
+    }
+
+    json(res, 200, data);
+  } catch (err) {
+    json(res, 500, { error: (err as Error).message });
+  }
+}
+
+export async function handleLocalVerifyOtp(req: IncomingMessage, res: ServerResponse): Promise<void> {
+  try {
+    const raw = await readBody(req);
+    const body = raw ? JSON.parse(raw) : {};
+
+    const apiRes = await fetch(`${USEAI_API}/api/auth/verify-otp`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: body.email, code: body.code }),
+    });
+
+    const data = await apiRes.json() as { token?: string; user?: { id: string; email: string; username?: string } };
+
+    if (!apiRes.ok) {
+      json(res, apiRes.status, data);
+      return;
+    }
+
+    // Save auth to config
+    if (data.token && data.user) {
+      const config = readJson<UseaiConfig>(CONFIG_FILE, {
+        milestone_tracking: true,
+        auto_sync: true,
+        sync_interval_hours: 24,
+      } as UseaiConfig);
+
+      config.auth = {
+        token: data.token,
+        user: {
+          id: data.user.id,
+          email: data.user.email,
+          username: data.user.username,
+        },
+      };
+
+      writeJson(CONFIG_FILE, config);
+    }
+
+    json(res, 200, { success: true, email: data.user?.email, username: data.user?.username });
+  } catch (err) {
+    json(res, 500, { error: (err as Error).message });
+  }
+}

@@ -23,10 +23,9 @@ export interface AiTool {
 
 export const USEAI_INSTRUCTIONS_TEXT = [
   '## UseAI Session Tracking',
-  '- At the START of every conversation, call `useai_session_start` with the appropriate task_type.',
+  '- At the START of every response, call `useai_session_start` with the appropriate task_type.',
   '- For LONG sessions (15+ min), call `useai_heartbeat` periodically.',
-  '- At the END of every conversation, call `useai_session_end` with languages used, files_touched_count, and milestones.',
-  '- MILESTONES PRIVACY: Milestone titles must be COMPLETELY GENERIC. NEVER mention project names, repository names, product names, file names, file paths, class names, or company names. Write as if describing the work to a stranger who knows nothing about the codebase. GOOD: "Fixed race condition in background worker". BAD: "Fixed bug in ProjectX worker service".',
+  '- At the END of every response, call `useai_session_end` with languages used, files_touched_count, and milestones (generic descriptions only — no project names, file paths, or company names).',
 ].join('\n');
 
 const MCP_ENTRY = {
@@ -285,10 +284,9 @@ const INSTRUCTIONS_END = '<!-- useai:end -->';
 
 const USEAI_INSTRUCTIONS = [
   '## UseAI Session Tracking',
-  '- At the START of every conversation, call `useai_session_start` with the appropriate task_type.',
+  '- At the START of every response, call `useai_session_start` with the appropriate task_type.',
   '- For LONG sessions (15+ min), call `useai_heartbeat` periodically.',
-  '- At the END of every conversation, call `useai_session_end` with languages used, files_touched_count, and milestones.',
-  '- MILESTONES PRIVACY: Milestone titles must be COMPLETELY GENERIC. NEVER mention project names, repository names, product names, file names, file paths, class names, or company names. Write as if describing the work to a stranger who knows nothing about the codebase. GOOD: "Fixed race condition in background worker". BAD: "Fixed bug in ProjectX worker service".',
+  '- At the END of every response, call `useai_session_end` with languages used, files_touched_count, and milestones (generic descriptions only — no project names, file paths, or company names).',
 ].join('\n');
 
 const USEAI_INSTRUCTIONS_BLOCK = `${INSTRUCTIONS_START}\n${USEAI_INSTRUCTIONS}\n${INSTRUCTIONS_END}`;
@@ -312,12 +310,19 @@ function injectInstructions(config: InstructionsConfig): void {
     return;
   }
 
-  // Append: add block with markers to end of file
-  if (hasInstructionsBlock(config.path)) return;
-
+  // Append or replace: update block between markers
   let existing = '';
   if (existsSync(config.path)) {
     existing = readFileSync(config.path, 'utf-8');
+  }
+
+  if (hasInstructionsBlock(config.path)) {
+    // Replace existing block with updated content
+    const pattern = new RegExp(
+      `${INSTRUCTIONS_START}[\\s\\S]*?${INSTRUCTIONS_END}`,
+    );
+    writeFileSync(config.path, existing.replace(pattern, USEAI_INSTRUCTIONS_BLOCK));
+    return;
   }
 
   const separator = existing && !existing.endsWith('\n') ? '\n\n' : existing ? '\n' : '';

@@ -9,6 +9,8 @@ const mockFormatDuration = vi.fn((s: number) => `${Math.round(s / 60)}m`);
 const mockDetectClient = vi.fn(() => 'claude-code');
 const mockSignHash = vi.fn((_hash: string, _key: string | null) => 'sig_abc123');
 
+const mockNormalizeMcpClientName = vi.fn((name: string) => name.toLowerCase());
+
 vi.mock('@useai/shared', () => ({
   VERSION: '1.0.0-test',
   ACTIVE_DIR: '/tmp/useai/active',
@@ -20,6 +22,7 @@ vi.mock('@useai/shared', () => ({
   writeJson: (...args: unknown[]) => mockWriteJson(...args),
   formatDuration: (s: number) => mockFormatDuration(s),
   detectClient: () => mockDetectClient(),
+  normalizeMcpClientName: (name: string) => mockNormalizeMcpClientName(name),
   signHash: (_hash: string, _key: string | null) => mockSignHash(_hash, _key),
 }));
 
@@ -78,7 +81,7 @@ function createMockSession() {
   };
 }
 
-function createMockServer() {
+function createMockServer(clientVersion?: { name: string; version: string }) {
   const tools: RegisteredTool[] = [];
   return {
     tool: vi.fn(
@@ -91,6 +94,9 @@ function createMockServer() {
         tools.push({ name, description, schema, handler });
       },
     ),
+    server: {
+      getClientVersion: vi.fn(() => clientVersion),
+    },
     _tools: tools,
     getToolHandler(name: string): ToolHandler {
       const found = tools.find((t) => t.name === name);
@@ -143,7 +149,30 @@ describe('registerTools', () => {
       expect(session.reset).toHaveBeenCalledOnce();
     });
 
-    it('detects the client and sets it on the session', async () => {
+    it('skips detection when client already set', async () => {
+      session.clientName = 'claude-code';
+
+      await handler({ task_type: 'coding' });
+
+      expect(server.server.getClientVersion).not.toHaveBeenCalled();
+      expect(mockDetectClient).not.toHaveBeenCalled();
+      expect(session.setClient).not.toHaveBeenCalled();
+    });
+
+    it('resolves client from MCP clientInfo when unknown (daemon mode)', async () => {
+      session.clientName = 'unknown';
+      server.server.getClientVersion = vi.fn(() => ({ name: 'claude-code', version: '2.1.0' }));
+
+      await handler({ task_type: 'coding' });
+
+      expect(mockNormalizeMcpClientName).toHaveBeenCalledWith('claude-code');
+      expect(session.setClient).toHaveBeenCalledWith('claude-code');
+      expect(mockDetectClient).not.toHaveBeenCalled();
+    });
+
+    it('falls back to env detection when MCP clientInfo is unavailable (stdio mode)', async () => {
+      session.clientName = 'unknown';
+      server.server.getClientVersion = vi.fn(() => undefined);
       mockDetectClient.mockReturnValue('cursor');
 
       await handler({ task_type: 'coding' });
@@ -193,7 +222,7 @@ describe('registerTools', () => {
       expect(result.content[0].text).toContain('coding');
       expect(result.content[0].text).toContain('claude-code');
       expect(result.content[0].text).toContain('abcdef12');
-      expect(result.content[0].text).toContain('hashvalue_12c');
+      expect(result.content[0].text).toContain('hashvalue_12');
       expect(result.content[0].text).toContain('signed');
     });
 
@@ -229,7 +258,7 @@ describe('registerTools', () => {
       await handler({});
 
       expect(session.appendToChain).toHaveBeenCalledWith('heartbeat', {
-        heartbeat_number: 3,
+        heartbeat_number: 4,
         cumulative_seconds: 900,
       });
     });

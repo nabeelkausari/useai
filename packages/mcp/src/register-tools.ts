@@ -15,6 +15,7 @@ import {
   writeJson,
   formatDuration,
   detectClient,
+  normalizeMcpClientName,
   signHash,
 } from '@useai/shared';
 import type { SessionSeal, Milestone, LocalConfig } from '@useai/shared';
@@ -37,6 +38,26 @@ function getMilestones(): Milestone[] {
   return readJson<Milestone[]>(MILESTONES_FILE, []);
 }
 
+/**
+ * Resolve the client name for this session.
+ * In daemon mode, getClientVersion() is available by the time a tool runs
+ * (the initialize handshake has completed). In stdio mode, fall back to
+ * environment variable detection.
+ */
+function resolveClient(server: McpServer, session: SessionState): void {
+  if (session.clientName !== 'unknown') return;
+
+  // Daemon mode: MCP clientInfo from initialize handshake
+  const clientInfo = server.server.getClientVersion();
+  if (clientInfo?.name) {
+    session.setClient(normalizeMcpClientName(clientInfo.name));
+    return;
+  }
+
+  // Stdio mode: environment variable detection
+  session.setClient(detectClient());
+}
+
 // ── Tool Registration ──────────────────────────────────────────────────────────
 
 export function registerTools(server: McpServer, session: SessionState): void {
@@ -45,7 +66,7 @@ export function registerTools(server: McpServer, session: SessionState): void {
   server.tool(
     'useai_session_start',
     'Start tracking an AI coding session. ' +
-      'Call this at the beginning of a conversation.',
+      'Call this at the beginning of every response.',
     {
       task_type: z
         .enum(['coding', 'debugging', 'testing', 'planning', 'reviewing', 'documenting', 'learning', 'other'])
@@ -54,7 +75,7 @@ export function registerTools(server: McpServer, session: SessionState): void {
     },
     async ({ task_type }) => {
       session.reset();
-      session.setClient(detectClient());
+      resolveClient(server, session);
       session.setTaskType(task_type ?? 'coding');
 
       const record = session.appendToChain('session_start', {
