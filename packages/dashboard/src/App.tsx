@@ -4,11 +4,16 @@ import { computeStats, filterSessionsByWindow, filterMilestonesByWindow, getTime
 import { Header } from './components/Header';
 import { StatsBar } from './components/StatsBar';
 import { SummaryChips } from './components/SummaryChips';
+import { TaskTypeBreakdown } from './components/TaskTypeBreakdown';
 import { FilterChips } from './components/FilterChips';
 import { SessionList } from './components/SessionList';
 import { ActivityStrip } from './components/ActivityStrip';
 import { SyncFooter } from './components/SyncFooter';
 import { TimeTravelPanel } from './components/TimeTravel/TimeTravelPanel';
+import { DailyRecap } from './components/DailyRecap';
+import { EvaluationSummary } from './components/EvaluationSummary';
+import { SkillRadar } from './components/SkillRadar';
+import { RecentMilestones } from './components/RecentMilestones';
 
 export function App() {
   const {
@@ -64,7 +69,7 @@ export function App() {
   );
 
   // Compute stats from filtered data
-  const stats = useMemo(() => computeStats(filteredSessions), [filteredSessions]);
+  const stats = useMemo(() => computeStats(filteredSessions, filteredMilestones), [filteredSessions, filteredMilestones]);
 
   // Time context label for header
   const timeContextLabel = useMemo(
@@ -107,16 +112,40 @@ export function App() {
             milestones={milestones}
           />
 
+          <DailyRecap
+            sessions={filteredSessions}
+            milestones={filteredMilestones}
+            isLive={isLive}
+            windowStart={windowStart}
+            windowEnd={windowEnd}
+          />
+
           <StatsBar
             totalHours={stats.totalHours}
             totalSessions={stats.totalSessions}
             currentStreak={stats.currentStreak}
             filesTouched={stats.filesTouched}
+            featuresShipped={stats.featuresShipped}
+            bugsFixed={stats.bugsFixed}
+            complexSolved={stats.complexSolved}
           />
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mt-4">
+            <EvaluationSummary sessions={filteredSessions} />
+            <SkillRadar
+              sessions={filteredSessions}
+              milestones={filteredMilestones}
+              streak={stats.currentStreak}
+            />
+          </div>
+
+          <RecentMilestones milestones={filteredMilestones} />
 
           <div className="grid grid-cols-1 lg:grid-cols-1 gap-8">
             <div>
               <SummaryChips stats={stats} />
+
+              <TaskTypeBreakdown byTaskType={stats.byTaskType} />
 
               <FilterChips
                 sessions={filteredSessions}

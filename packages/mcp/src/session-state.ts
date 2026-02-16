@@ -28,6 +28,9 @@ export class SessionState {
   sessionRecordCount: number;
   clientName: string;
   sessionTaskType: string;
+  sessionTitle: string | null;
+  sessionPrivateTitle: string | null;
+  sessionPromptWordCount: number | null;
   project: string | null;
   chainTipHash: string;
   signingKey: KeyObject | null;
@@ -40,6 +43,9 @@ export class SessionState {
     this.sessionRecordCount = 0;
     this.clientName = 'unknown';
     this.sessionTaskType = 'coding';
+    this.sessionTitle = null;
+    this.sessionPrivateTitle = null;
+    this.sessionPromptWordCount = null;
     this.project = null;
     this.chainTipHash = GENESIS_HASH;
     this.signingKey = null;
@@ -54,6 +60,9 @@ export class SessionState {
     this.chainTipHash = GENESIS_HASH;
     // Preserve clientName — it's set once per MCP connection (handshake or env detection)
     this.sessionTaskType = 'coding';
+    this.sessionTitle = null;
+    this.sessionPrivateTitle = null;
+    this.sessionPromptWordCount = null;
     this.detectProject();
   }
 
@@ -67,6 +76,18 @@ export class SessionState {
 
   setTaskType(type: string): void {
     this.sessionTaskType = type;
+  }
+
+  setTitle(title: string | null): void {
+    this.sessionTitle = title;
+  }
+
+  setPrivateTitle(title: string | null): void {
+    this.sessionPrivateTitle = title;
+  }
+
+  setPromptWordCount(count: number | null): void {
+    this.sessionPromptWordCount = count;
   }
 
   incrementHeartbeat(): void {

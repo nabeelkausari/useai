@@ -68,9 +68,22 @@ function createMockSession() {
     signingKey: 'test-signing-key',
     sessionStartTime: Date.now() - 300_000, // 5 minutes ago
     sessionRecordCount: 1,
+    sessionTitle: null as string | null,
+    sessionPrivateTitle: null as string | null,
+    sessionPromptWordCount: null as number | null,
+    project: null as string | null,
     reset: vi.fn(),
     setClient: vi.fn(),
     setTaskType: vi.fn(),
+    setTitle: vi.fn(function (this: ReturnType<typeof createMockSession>, t: string | null) {
+      this.sessionTitle = t;
+    }),
+    setPrivateTitle: vi.fn(function (this: ReturnType<typeof createMockSession>, t: string | null) {
+      this.sessionPrivateTitle = t;
+    }),
+    setPromptWordCount: vi.fn(function (this: ReturnType<typeof createMockSession>, c: number | null) {
+      this.sessionPromptWordCount = c;
+    }),
     incrementHeartbeat: vi.fn(function (this: ReturnType<typeof createMockSession>) {
       this.heartbeatCount++;
     }),
@@ -203,6 +216,7 @@ describe('registerTools', () => {
       expect(session.appendToChain).toHaveBeenCalledWith('session_start', {
         client: 'vscode',
         task_type: 'debugging',
+        project: null,
         version: '1.0.0-test',
       });
     });
@@ -475,6 +489,83 @@ describe('registerTools', () => {
           }),
         ]),
       );
+    });
+
+    it('includes evaluation data in session_end chain record when provided', async () => {
+      const evaluation = {
+        prompt_quality: 5,
+        context_provided: 4,
+        task_outcome: 'completed' as const,
+        iteration_count: 3,
+        independence_level: 5,
+        scope_quality: 4,
+        tools_leveraged: 2,
+      };
+
+      await handler({
+        task_type: 'coding',
+        evaluation,
+      });
+
+      expect(session.appendToChain).toHaveBeenCalledWith(
+        'session_end',
+        expect.objectContaining({ evaluation }),
+      );
+    });
+
+    it('includes evaluation in session seal written to sessions.json when provided', async () => {
+      const evaluation = {
+        prompt_quality: 4,
+        context_provided: 5,
+        task_outcome: 'partial' as const,
+        iteration_count: 5,
+        independence_level: 3,
+        scope_quality: 4,
+        tools_leveraged: 3,
+      };
+
+      mockReadJson.mockImplementation((path: string, fallback: unknown) => {
+        if (path === '/tmp/useai/sessions.json') return [];
+        return fallback;
+      });
+
+      await handler({
+        task_type: 'testing',
+        languages: ['typescript'],
+        files_touched_count: 2,
+        evaluation,
+      });
+
+      // Check that evaluation is present in the seal data passed to appendToChain
+      const sealCall = (session.appendToChain as Mock).mock.calls.find(
+        ([event]: [string]) => event === 'session_seal',
+      );
+      expect(sealCall).toBeDefined();
+      const sealPayload = sealCall![1] as { seal: string };
+      const sealData = JSON.parse(sealPayload.seal);
+      expect(sealData.evaluation).toEqual(evaluation);
+    });
+
+    it('omits evaluation from session seal when not provided (backward compatibility)', async () => {
+      mockReadJson.mockImplementation((path: string, fallback: unknown) => {
+        if (path === '/tmp/useai/sessions.json') return [];
+        return fallback;
+      });
+
+      await handler({
+        task_type: 'coding',
+        languages: ['python'],
+        files_touched_count: 1,
+      });
+
+      // Check that evaluation is not present in the seal data
+      const sealCall = (session.appendToChain as Mock).mock.calls.find(
+        ([event]: [string]) => event === 'session_seal',
+      );
+      expect(sealCall).toBeDefined();
+      const sealPayload = sealCall![1] as { seal: string };
+      const sealData = JSON.parse(sealPayload.seal);
+      expect(sealData.evaluation).toBeUndefined();
     });
 
     it('returns formatted response with duration and task type', async () => {

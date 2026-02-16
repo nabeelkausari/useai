@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { Clock, MousePointer2, Zap, FileCode2 } from 'lucide-react';
+import { Clock, Rocket, Bug, Brain, Zap, FileCode2 } from 'lucide-react';
 import { motion } from 'motion/react';
 
 function animateCounter(
@@ -77,42 +77,59 @@ interface StatsBarProps {
   totalSessions: number;
   currentStreak: number;
   filesTouched: number;
+  featuresShipped: number;
+  bugsFixed: number;
+  complexSolved: number;
 }
 
 export function StatsBar({
   totalHours,
-  totalSessions,
+  featuresShipped,
+  bugsFixed,
+  complexSolved,
   currentStreak,
   filesTouched,
 }: StatsBarProps) {
   return (
-    <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8">
-      <StatCard 
-        label="Total Time" 
-        value={totalHours} 
-        suffix="hrs" 
-        decimals={1} 
+    <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4 mb-8">
+      <StatCard
+        label="Active Hours"
+        value={totalHours}
+        suffix="hrs"
+        decimals={1}
         icon={Clock}
         delay={0.1}
       />
-      <StatCard 
-        label="Sessions" 
-        value={totalSessions} 
-        icon={MousePointer2}
+      <StatCard
+        label="Features"
+        value={featuresShipped}
+        icon={Rocket}
+        delay={0.15}
+      />
+      <StatCard
+        label="Bugs Fixed"
+        value={bugsFixed}
+        icon={Bug}
         delay={0.2}
       />
-      <StatCard 
-        label="Streak" 
-        value={currentStreak} 
-        suffix="days" 
+      <StatCard
+        label="Complex"
+        value={complexSolved}
+        icon={Brain}
+        delay={0.25}
+      />
+      <StatCard
+        label="Streak"
+        value={currentStreak}
+        suffix="days"
         icon={Zap}
         delay={0.3}
       />
-      <StatCard 
-        label="Files" 
-        value={filesTouched} 
+      <StatCard
+        label="Files"
+        value={filesTouched}
         icon={FileCode2}
-        delay={0.4}
+        delay={0.35}
       />
     </div>
   );

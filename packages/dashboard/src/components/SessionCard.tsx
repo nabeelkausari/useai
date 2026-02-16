@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ChevronDown, Clock, Lock } from 'lucide-react';
+import { ChevronDown, Clock, Lock, Zap } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import type { SessionSeal, Milestone } from '../lib/api';
 import { TOOL_COLORS, TOOL_INITIALS, CATEGORY_COLORS, TOOL_DISPLAY_NAMES } from '../lib/constants';
@@ -60,20 +60,27 @@ export function SessionCard({ session, milestones, defaultExpanded = false }: Se
   const initials = TOOL_INITIALS[session.client] ?? session.client.slice(0, 2).toUpperCase();
   const hasMilestones = milestones.length > 0;
 
-  // Determine display title
+  // Determine display title — priority: session title > project > milestone > fallback
   const UNTITLED_PROJECTS = ['untitled', 'mcp', 'unknown', 'default', 'none', 'null', 'undefined'];
   const rawProject = session.project?.trim() || '';
   const isUntitled = !rawProject || UNTITLED_PROJECTS.includes(rawProject.toLowerCase());
-  
+
   const firstMilestone = milestones[0];
   let displayTitle = rawProject || 'Untitled Session';
   let isPrivateTitle = false;
 
-  if (isUntitled && firstMilestone) {
+  // 1. Session-level title (from useai_start) takes priority
+  if (session.private_title) {
+    displayTitle = session.private_title;
+    isPrivateTitle = true;
+  } else if (session.title) {
+    displayTitle = session.title;
+  } else if (isUntitled && firstMilestone) {
+    // 2. Fall back to first milestone title
     displayTitle = firstMilestone.private_title || firstMilestone.title;
     isPrivateTitle = !!firstMilestone.private_title;
   } else if (isUntitled && !firstMilestone) {
-    // If no project and no milestones, show Client + Task Type (e.g. "Claude Code Coding")
+    // 3. Last resort: Client + Task Type (e.g. "Claude Code Coding")
     const clientName = TOOL_DISPLAY_NAMES[session.client] ?? session.client;
     const taskType = session.task_type.charAt(0).toUpperCase() + session.task_type.slice(1);
     displayTitle = `${clientName} ${taskType}`;
@@ -107,6 +114,17 @@ export function SessionCard({ session, milestones, defaultExpanded = false }: Se
             <span className="text-[10px] text-text-muted font-mono bg-bg-surface-2 px-1.5 rounded uppercase tracking-tighter">
               {session.client}
             </span>
+            {session.evaluation && (
+              <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded border ${
+                session.evaluation.task_outcome === 'completed'
+                  ? 'bg-success/10 text-success border-success/20'
+                  : session.evaluation.task_outcome === 'partial'
+                  ? 'bg-accent/10 text-accent border-accent/20'
+                  : 'bg-error/10 text-error border-error/20'
+              }`}>
+                {session.evaluation.task_outcome === 'completed' ? '✓' : session.evaluation.task_outcome === 'partial' ? '~' : '✗'}
+              </span>
+            )}
           </div>
           
           <div className="flex items-center gap-3 text-xs text-text-muted font-medium mt-0.5">
@@ -114,6 +132,17 @@ export function SessionCard({ session, milestones, defaultExpanded = false }: Se
               <Clock className="w-3.5 h-3.5 opacity-70" />
               {formatDuration(session.duration_seconds)}
             </span>
+            {session.duration_seconds >= 900 && (() => {
+              const expected = Math.floor(session.duration_seconds / 900);
+              const focus = expected > 0 ? Math.min(session.heartbeat_count / expected, 1) : 0;
+              const focusColor = focus >= 0.8 ? 'text-success' : focus >= 0.5 ? 'text-accent' : 'text-text-muted';
+              return (
+                <span className={`flex items-center gap-0.5 text-[10px] font-mono ${focusColor}`} title={`Focus: ${Math.round(focus * 100)}%`}>
+                  <Zap className="w-3 h-3" />
+                  {Math.round(focus * 100)}%
+                </span>
+              );
+            })()}
             <span className="text-[10px] opacity-60 font-mono">
               {formatTimeRange(session.started_at, session.ended_at).split(' — ')[0]}
             </span>
@@ -154,6 +183,14 @@ export function SessionCard({ session, milestones, defaultExpanded = false }: Se
           >
             <div className="px-3 pb-3 pt-1 space-y-1">
               <div className="h-px bg-border/30 mb-2 mx-1" />
+              {session.evaluation && (
+                <div className="flex items-center gap-3 px-2 py-1.5 text-[10px] text-text-muted font-mono">
+                  <span>prompt: {session.evaluation.prompt_quality}/5</span>
+                  <span>context: {session.evaluation.context_provided}/5</span>
+                  <span>scope: {session.evaluation.scope_quality}/5</span>
+                  <span>turns: {session.evaluation.iteration_count}</span>
+                </div>
+              )}
               {milestones.map((m) => {
                 const hasPrivate = !!m.private_title;
                 const displayTitle = hasPrivate ? m.private_title : m.title;

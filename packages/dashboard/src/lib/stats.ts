@@ -5,13 +5,34 @@ export interface ComputedStats {
   totalSessions: number;
   currentStreak: number;
   filesTouched: number;
+  featuresShipped: number;
+  bugsFixed: number;
+  complexSolved: number;
   byClient: Record<string, number>;
   byLanguage: Record<string, number>;
   byTaskType: Record<string, number>;
   byProject: Record<string, number>;
 }
 
-export function computeStats(sessions: SessionSeal[]): ComputedStats {
+export function computeMilestoneStats(milestones: Milestone[]): {
+  featuresShipped: number;
+  bugsFixed: number;
+  complexSolved: number;
+} {
+  let featuresShipped = 0;
+  let bugsFixed = 0;
+  let complexSolved = 0;
+
+  for (const m of milestones) {
+    if (m.category === 'feature') featuresShipped++;
+    if (m.category === 'bugfix') bugsFixed++;
+    if (m.complexity === 'complex') complexSolved++;
+  }
+
+  return { featuresShipped, bugsFixed, complexSolved };
+}
+
+export function computeStats(sessions: SessionSeal[], milestones: Milestone[] = []): ComputedStats {
   let totalSeconds = 0;
   let filesTouched = 0;
   const byClient: Record<string, number> = {};
@@ -36,11 +57,14 @@ export function computeStats(sessions: SessionSeal[]): ComputedStats {
     }
   }
 
+  const milestoneStats = computeMilestoneStats(milestones);
+
   return {
     totalHours: totalSeconds / 3600,
     totalSessions: sessions.length,
     currentStreak: calculateStreak(sessions),
     filesTouched,
+    ...milestoneStats,
     byClient,
     byLanguage,
     byTaskType,

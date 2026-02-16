@@ -18,7 +18,7 @@ import {
   normalizeMcpClientName,
   signHash,
 } from '@useai/shared';
-import type { SessionSeal, Milestone, LocalConfig } from '@useai/shared';
+import type { SessionSeal, SessionEvaluation, Milestone, LocalConfig } from '@useai/shared';
 import type { SessionState } from './session-state.js';
 
 // ── Helpers ────────────────────────────────────────────────────────────────────
@@ -65,25 +65,41 @@ export function registerTools(server: McpServer, session: SessionState): void {
 
   server.tool(
     'useai_start',
-    'Start tracking an AI coding session. ' +
-      'Call this at the beginning of every response.',
+    'Start tracking an AI coding session. Call this at the beginning of every response. ' +
+      'Generate a session title from the user\'s prompt: a generic public "title" (no project/file names) ' +
+      'and a detailed "private_title" (can include specifics).',
     {
       task_type: z
         .enum(['coding', 'debugging', 'testing', 'planning', 'reviewing', 'documenting', 'learning', 'other'])
         .optional()
         .describe('What kind of task is the developer working on?'),
+      title: z
+        .string()
+        .optional()
+        .describe('Short public session title derived from the user\'s prompt. No project names, file paths, or identifying details. Example: "Fix authentication bug"'),
+      private_title: z
+        .string()
+        .optional()
+        .describe('Detailed session title for private records. Can include project names and specifics. Example: "Fix JWT refresh in UseAI login flow"'),
     },
-    async ({ task_type }) => {
+    async ({ task_type, title, private_title }) => {
       session.reset();
       resolveClient(server, session);
       session.setTaskType(task_type ?? 'coding');
+      session.setTitle(title ?? null);
+      session.setPrivateTitle(private_title ?? null);
 
-      const record = session.appendToChain('session_start', {
+      const chainData: Record<string, unknown> = {
         client: session.clientName,
         task_type: session.sessionTaskType,
         project: session.project,
         version: VERSION,
-      });
+      };
+
+      if (title) chainData.title = title;
+      if (private_title) chainData.private_title = private_title;
+
+      const record = session.appendToChain('session_start', chainData);
 
       return {
         content: [
@@ -133,7 +149,10 @@ export function registerTools(server: McpServer, session: SessionState): void {
       'project names, file names, and specific details. ' +
       'GOOD title: "Implemented user authentication". ' +
       'GOOD private_title: "Added JWT auth to UseAI API server". ' +
-      'BAD title: "Fixed bug in Acme auth service".',
+      'BAD title: "Fixed bug in Acme auth service". ' +
+      'Also provide an `evaluation` object assessing the session: prompt_quality (1-5), context_provided (1-5), ' +
+      'task_outcome (completed/partial/abandoned/blocked), iteration_count, independence_level (1-5), ' +
+      'scope_quality (1-5), and tools_leveraged count. Score honestly based on the actual interaction.',
     {
       task_type: z
         .enum(['coding', 'debugging', 'testing', 'planning', 'reviewing', 'documenting', 'learning', 'other'])
@@ -153,8 +172,17 @@ export function registerTools(server: McpServer, session: SessionState): void {
         category: z.enum(['feature', 'bugfix', 'refactor', 'test', 'docs', 'setup', 'deployment', 'other']).describe('Type of work completed'),
         complexity: z.enum(['simple', 'medium', 'complex']).optional().describe('How complex was this task?'),
       })).optional().describe('What was accomplished this session? List each distinct piece of work completed. Provide both a generic public title and an optional detailed private_title.'),
+      evaluation: z.object({
+        prompt_quality: z.number().min(1).max(5).describe('How clear, specific, and complete was the initial prompt? 1=vague/ambiguous, 5=crystal clear with acceptance criteria'),
+        context_provided: z.number().min(1).max(5).describe('Did the user provide relevant context (files, errors, constraints)? 1=no context, 5=comprehensive context'),
+        task_outcome: z.enum(['completed', 'partial', 'abandoned', 'blocked']).describe('Was the primary task achieved?'),
+        iteration_count: z.number().min(1).describe('Number of user-to-AI turns in this session'),
+        independence_level: z.number().min(1).max(5).describe('How self-directed was the user? 1=needed constant guidance, 5=gave clear spec and let AI execute'),
+        scope_quality: z.number().min(1).max(5).describe('Was the task well-scoped? 1=vague or impossibly broad, 5=precise and achievable'),
+        tools_leveraged: z.number().min(0).describe('Count of distinct AI capabilities used (code gen, debugging, refactoring, testing, docs, etc.)'),
+      }).optional().describe('AI-assessed evaluation of this session. Score honestly based on the actual interaction.'),
     },
-    async ({ task_type, languages, files_touched_count, milestones: milestonesInput }) => {
+    async ({ task_type, languages, files_touched_count, milestones: milestonesInput, evaluation }) => {
       const duration = session.getSessionDuration();
       const now = new Date().toISOString();
       const finalTaskType = task_type ?? session.sessionTaskType;
@@ -167,6 +195,7 @@ export function registerTools(server: McpServer, session: SessionState): void {
         languages: languages ?? [],
         files_touched: files_touched_count ?? 0,
         heartbeat_count: session.heartbeatCount,
+        ...(evaluation ? { evaluation } : {}),
       });
 
       // Create session seal
@@ -177,6 +206,10 @@ export function registerTools(server: McpServer, session: SessionState): void {
         languages: languages ?? [],
         files_touched: files_touched_count ?? 0,
         project: session.project,
+        title: session.sessionTitle ?? undefined,
+        private_title: session.sessionPrivateTitle ?? undefined,
+        prompt_word_count: session.sessionPromptWordCount ?? undefined,
+        evaluation: evaluation ?? undefined,
         started_at: new Date(session.sessionStartTime).toISOString(),
         ended_at: now,
         duration_seconds: duration,
@@ -215,6 +248,10 @@ export function registerTools(server: McpServer, session: SessionState): void {
         languages: languages ?? [],
         files_touched: files_touched_count ?? 0,
         project: session.project ?? undefined,
+        title: session.sessionTitle ?? undefined,
+        private_title: session.sessionPrivateTitle ?? undefined,
+        prompt_word_count: session.sessionPromptWordCount ?? undefined,
+        evaluation: evaluation ?? undefined,
         started_at: new Date(session.sessionStartTime).toISOString(),
         ended_at: now,
         duration_seconds: duration,
@@ -275,13 +312,14 @@ export function registerTools(server: McpServer, session: SessionState): void {
       const durationStr = formatDuration(duration);
       const langStr = languages && languages.length > 0 ? ` using ${languages.join(', ')}` : '';
       const milestoneStr = milestoneCount > 0 ? ` · ${milestoneCount} milestone${milestoneCount > 1 ? 's' : ''} recorded` : '';
+      const evalStr = evaluation ? ` · eval: ${evaluation.task_outcome} (prompt: ${evaluation.prompt_quality}/5)` : '';
 
       return {
         content: [
           {
             type: 'text' as const,
             text:
-              `Session ended: ${durationStr} ${finalTaskType}${langStr}${milestoneStr}`,
+              `Session ended: ${durationStr} ${finalTaskType}${langStr}${milestoneStr}${evalStr}`,
           },
         ],
       };

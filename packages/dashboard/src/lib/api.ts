@@ -21,6 +21,16 @@ async function post<T>(path: string, body?: unknown): Promise<T> {
 
 // ── Data endpoints ───────────────────────────────────────────────────────────
 
+export interface SessionEvaluation {
+  prompt_quality: number;
+  context_provided: number;
+  task_outcome: 'completed' | 'partial' | 'abandoned' | 'blocked';
+  iteration_count: number;
+  independence_level: number;
+  scope_quality: number;
+  tools_leveraged: number;
+}
+
 export interface SessionSeal {
   session_id: string;
   client: string;
@@ -28,6 +38,10 @@ export interface SessionSeal {
   languages: string[];
   files_touched: number;
   project?: string;
+  title?: string;
+  private_title?: string;
+  prompt_word_count?: number;
+  evaluation?: SessionEvaluation;
   started_at: string;
   ended_at: string;
   duration_seconds: number;

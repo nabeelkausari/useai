@@ -51,7 +51,7 @@ function parseTimeInput(input: string, referenceTimestamp: number): number | nul
   return null;
 }
 
-const SCALES: TimeScale[] = ['15m', '30m', '1h', '12h', '24h'];
+const SCALES: TimeScale[] = ['15m', '30m', '1h', '12h', '24h', '7d', '30d'];
 
 export function TimeTravelPanel({
   value,

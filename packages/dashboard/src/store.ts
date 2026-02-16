@@ -2,7 +2,7 @@ import { create } from 'zustand';
 import type { SessionSeal, Milestone, LocalConfig, HealthInfo } from './lib/api';
 import { fetchSessions, fetchMilestones, fetchConfig, fetchHealth } from './lib/api';
 
-export type TimeScale = '15m' | '30m' | '1h' | '12h' | '24h';
+export type TimeScale = '15m' | '30m' | '1h' | '12h' | '24h' | '7d' | '30d';
 
 export const SCALE_MS: Record<TimeScale, number> = {
   '15m': 15 * 60 * 1000,
@@ -10,6 +10,8 @@ export const SCALE_MS: Record<TimeScale, number> = {
   '1h': 60 * 60 * 1000,
   '12h': 12 * 60 * 60 * 1000,
   '24h': 24 * 60 * 60 * 1000,
+  '7d': 7 * 24 * 60 * 60 * 1000,
+  '30d': 30 * 24 * 60 * 60 * 1000,
 };
 
 export interface Filters {
@@ -46,7 +48,7 @@ export const useDashboardStore = create<DashboardState>((set) => ({
   timeScale: (() => {
     try {
       const saved = localStorage.getItem('useai-time-scale');
-      const valid: TimeScale[] = ['15m', '30m', '1h', '12h', '24h'];
+      const valid: TimeScale[] = ['15m', '30m', '1h', '12h', '24h', '7d', '30d'];
       if (saved && valid.includes(saved as TimeScale)) return saved as TimeScale;
     } catch { /* ignore */ }
     return '1h' as TimeScale;

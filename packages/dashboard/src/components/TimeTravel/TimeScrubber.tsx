@@ -51,6 +51,18 @@ const SCALE_CONFIG: Record<
     minorTickInterval: 1 * 60 * 60 * 1000,
     labelFormat: (d) => d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }),
   },
+  '7d': {
+    visibleDuration: 7 * 24 * 60 * 60 * 1000,
+    majorTickInterval: 24 * 60 * 60 * 1000,
+    minorTickInterval: 6 * 60 * 60 * 1000,
+    labelFormat: (d) => d.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' }),
+  },
+  '30d': {
+    visibleDuration: 30 * 24 * 60 * 60 * 1000,
+    majorTickInterval: 7 * 24 * 60 * 60 * 1000,
+    minorTickInterval: 24 * 60 * 60 * 1000,
+    labelFormat: (d) => d.toLocaleDateString([], { month: 'short', day: 'numeric' }),
+  },
 };
 
 function formatDuration(seconds: number): string {

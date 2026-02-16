@@ -1,6 +1,6 @@
 {
   "name": "@devness/useai",
-  "version": "0.4.27",
+  "version": "0.5.1",
   "description": "Track your AI-assisted development workflow. MCP server that records usage metrics across all your AI tools.",
   "keywords": [
     "mcp",
@@ -34,6 +34,8 @@
     "daemon": "pnpm run build && node dist/index.js daemon --port 19201",
     "bundle": "tsup src/index.ts --format esm --target node18 --no-splitting",
     "prepublishOnly": "pnpm run bundle",
+    "test": "vitest run",
+    "test:watch": "vitest",
     "typecheck": "tsc --noEmit",
     "clean": "rm -rf dist"
   },
@@ -48,7 +50,8 @@
     "@types/node": "^22.13.4",
     "@useai/shared": "workspace:*",
     "tsup": "^8.0.0",
-    "typescript": "^5.7.3"
+    "typescript": "^5.7.3",
+    "vitest": "^4.0.18"
   },
   "repository": {
     "type": "git",
