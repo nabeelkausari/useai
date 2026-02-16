@@ -123,11 +123,11 @@ async function daemonInstallFlow(tools: AiTool[], explicit: boolean): Promise<vo
     }
   }
 
-  // 4. Install Claude Code hooks (Stop + SessionEnd)
+  // 4. Install Claude Code hooks (UserPromptSubmit + Stop + SessionEnd)
   try {
     const hooksInstalled = installClaudeCodeHooks();
     if (hooksInstalled) {
-      console.log(success('✓ Claude Code hooks installed (Stop + SessionEnd)'));
+      console.log(success('✓ Claude Code hooks installed (UserPromptSubmit + Stop + SessionEnd)'));
     }
   } catch {
     console.log(chalk.yellow('  ⚠ Could not install Claude Code hooks'));

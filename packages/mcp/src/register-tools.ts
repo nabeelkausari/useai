@@ -88,9 +88,7 @@ export function registerTools(server: McpServer, session: SessionState): void {
         content: [
           {
             type: 'text' as const,
-            text:
-              `useai session started — tracking ${session.sessionTaskType} session on ${session.clientName}.\n` +
-              `Session: ${session.sessionId.slice(0, 8)} · Chain: ${record.hash.slice(0, 12)} (${session.signingAvailable ? 'signed' : 'unsigned'})`,
+            text: `useai session started — ${session.sessionTaskType} on ${session.clientName} · ${session.sessionId.slice(0, 8)} · ${session.signingAvailable ? 'signed' : 'unsigned'}`,
           },
         ],
       };

@@ -222,7 +222,6 @@ describe('registerTools', () => {
       expect(result.content[0].text).toContain('coding');
       expect(result.content[0].text).toContain('claude-code');
       expect(result.content[0].text).toContain('abcdef12');
-      expect(result.content[0].text).toContain('hashvalue_12');
       expect(result.content[0].text).toContain('signed');
     });
 
