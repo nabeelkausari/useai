@@ -26,9 +26,9 @@ function cleanDir(dir: string): void {
 
 describe('USEAI_INSTRUCTIONS_TEXT', () => {
   it('contains session tracking instructions for start, heartbeat, and end', () => {
-    expect(USEAI_INSTRUCTIONS_TEXT).toContain('useai_session_start');
+    expect(USEAI_INSTRUCTIONS_TEXT).toContain('useai_start');
     expect(USEAI_INSTRUCTIONS_TEXT).toContain('useai_heartbeat');
-    expect(USEAI_INSTRUCTIONS_TEXT).toContain('useai_session_end');
+    expect(USEAI_INSTRUCTIONS_TEXT).toContain('useai_end');
     expect(USEAI_INSTRUCTIONS_TEXT).toContain('## UseAI Session Tracking');
   });
 });
@@ -290,9 +290,9 @@ describe('injectInstructions via tool.install (append mode)', () => {
     const content = readFileSync(filePath, 'utf-8');
     expect(content).toContain(INSTRUCTIONS_START);
     expect(content).toContain(INSTRUCTIONS_END);
-    expect(content).toContain('useai_session_start');
+    expect(content).toContain('useai_start');
     expect(content).toContain('useai_heartbeat');
-    expect(content).toContain('useai_session_end');
+    expect(content).toContain('useai_end');
   });
 
   it('appends marker block after existing content with proper separator', () => {
@@ -346,7 +346,7 @@ describe('injectInstructions via tool.install (create mode)', () => {
 
     expect(existsSync(filePath)).toBe(true);
     const content = readFileSync(filePath, 'utf-8');
-    expect(content).toContain('useai_session_start');
+    expect(content).toContain('useai_start');
     expect(content).not.toContain(INSTRUCTIONS_START);
     expect(content).not.toContain(INSTRUCTIONS_END);
   });

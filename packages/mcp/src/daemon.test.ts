@@ -368,7 +368,7 @@ describe('daemon helpers', () => {
       const payload = {
         jsonrpc: '2.0',
         method: 'tools/call',
-        params: { name: 'useai_session_start', arguments: { task_type: 'debugging' } },
+        params: { name: 'useai_start', arguments: { task_type: 'debugging' } },
         id: 42,
       };
       const req = createMockRequest(JSON.stringify(payload));

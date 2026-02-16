@@ -219,30 +219,30 @@ beforeEach(() => {
 // ── Tests ──────────────────────────────────────────────────────────────────────
 
 describe('MCP Server Tool Registration', () => {
-  it('registers useai_session_start tool', () => {
-    expect(registeredTools.has('useai_session_start')).toBe(true);
+  it('registers useai_start tool', () => {
+    expect(registeredTools.has('useai_start')).toBe(true);
   });
 
   it('registers useai_heartbeat tool', () => {
     expect(registeredTools.has('useai_heartbeat')).toBe(true);
   });
 
-  it('registers useai_session_end tool', () => {
-    expect(registeredTools.has('useai_session_end')).toBe(true);
+  it('registers useai_end tool', () => {
+    expect(registeredTools.has('useai_end')).toBe(true);
   });
 
   it('registers exactly 3 tools', () => {
-    expect(registeredTools.has('useai_session_start')).toBe(true);
+    expect(registeredTools.has('useai_start')).toBe(true);
     expect(registeredTools.has('useai_heartbeat')).toBe(true);
-    expect(registeredTools.has('useai_session_end')).toBe(true);
+    expect(registeredTools.has('useai_end')).toBe(true);
   });
 });
 
-// ── useai_session_start ────────────────────────────────────────────────────────
+// ── useai_start ────────────────────────────────────────────────────────
 
-describe('useai_session_start', () => {
+describe('useai_start', () => {
   it('resets the session state when called', async () => {
-    await callTool('useai_session_start', { task_type: 'coding' });
+    await callTool('useai_start', { task_type: 'coding' });
 
     expect(mockResetSession).toHaveBeenCalledOnce();
   });
@@ -250,20 +250,20 @@ describe('useai_session_start', () => {
   it('detects and sets the client name', async () => {
     mockDetectClient.mockReturnValue('cursor');
 
-    await callTool('useai_session_start', { task_type: 'coding' });
+    await callTool('useai_start', { task_type: 'coding' });
 
     expect(mockDetectClient).toHaveBeenCalled();
     expect(mockSetClient).toHaveBeenCalledWith('cursor');
   });
 
   it('sets task type from parameter', async () => {
-    await callTool('useai_session_start', { task_type: 'debugging' });
+    await callTool('useai_start', { task_type: 'debugging' });
 
     expect(mockSetTaskType).toHaveBeenCalledWith('debugging');
   });
 
   it('defaults task type to coding when not provided', async () => {
-    await callTool('useai_session_start', {});
+    await callTool('useai_start', {});
 
     expect(mockSetTaskType).toHaveBeenCalledWith('coding');
   });
@@ -273,7 +273,7 @@ describe('useai_session_start', () => {
     mockClientName = 'vscode';
     mockSessionTaskType = 'testing';
 
-    await callTool('useai_session_start', { task_type: 'testing' });
+    await callTool('useai_start', { task_type: 'testing' });
 
     expect(mockAppendToChain).toHaveBeenCalledWith('session_start', expect.objectContaining({
       version: '1.0.0-test',
@@ -286,7 +286,7 @@ describe('useai_session_start', () => {
     mockSessionTaskType = 'planning';
     mockSigningAvailable = false;
 
-    const result = await callTool('useai_session_start', { task_type: 'planning' });
+    const result = await callTool('useai_start', { task_type: 'planning' });
 
     expect(result.content).toHaveLength(1);
     expect(result.content[0].type).toBe('text');
@@ -299,7 +299,7 @@ describe('useai_session_start', () => {
     mockClientName = 'claude';
     mockSessionTaskType = 'coding';
 
-    const result = await callTool('useai_session_start', { task_type: 'coding' });
+    const result = await callTool('useai_start', { task_type: 'coding' });
 
     expect(result.content[0].text).toContain('signed');
   });
@@ -309,7 +309,7 @@ describe('useai_session_start', () => {
     mockClientName = 'claude';
     mockSessionTaskType = 'coding';
 
-    const result = await callTool('useai_session_start', { task_type: 'coding' });
+    const result = await callTool('useai_start', { task_type: 'coding' });
 
     expect(result.content[0].text).toContain('unsigned');
   });
@@ -324,7 +324,7 @@ describe('useai_session_start', () => {
       mockClientName = 'claude';
       mockSessionTaskType = taskType;
 
-      const result = await callTool('useai_session_start', { task_type: taskType });
+      const result = await callTool('useai_start', { task_type: taskType });
       expect(mockSetTaskType).toHaveBeenCalledWith(taskType);
       expect(result.content[0].text).toContain(taskType);
     }
@@ -405,9 +405,9 @@ describe('useai_heartbeat', () => {
   });
 });
 
-// ── useai_session_end ──────────────────────────────────────────────────────────
+// ── useai_end ──────────────────────────────────────────────────────────
 
-describe('useai_session_end', () => {
+describe('useai_end', () => {
   beforeEach(() => {
     mockGetSessionDuration.mockReturnValue(1800); // 30 minutes
     mockClientName = 'claude';
@@ -419,7 +419,7 @@ describe('useai_session_end', () => {
 
   describe('seal creation', () => {
     it('appends a session_end record with duration and metadata', async () => {
-      await callTool('useai_session_end', {
+      await callTool('useai_end', {
         task_type: 'coding',
         languages: ['typescript'],
         files_touched_count: 12,
@@ -435,7 +435,7 @@ describe('useai_session_end', () => {
     });
 
     it('appends a session_seal record with signed seal data', async () => {
-      await callTool('useai_session_end', { task_type: 'debugging' });
+      await callTool('useai_end', { task_type: 'debugging' });
 
       const calls = mockAppendToChain.mock.calls;
       const sealCall = calls.find((c: any[]) => c[0] === 'session_seal');
@@ -445,7 +445,7 @@ describe('useai_session_end', () => {
     });
 
     it('uses signHash to create the seal signature', async () => {
-      await callTool('useai_session_end', {});
+      await callTool('useai_end', {});
 
       expect(mockSignHash).toHaveBeenCalled();
       const [hashArg, keyArg] = mockSignHash.mock.calls[0]!;
@@ -456,7 +456,7 @@ describe('useai_session_end', () => {
     it('uses the provided task_type over the session default', async () => {
       mockSessionTaskType = 'coding';
 
-      await callTool('useai_session_end', { task_type: 'reviewing' });
+      await callTool('useai_end', { task_type: 'reviewing' });
 
       const endCall = mockAppendToChain.mock.calls.find((c: any[]) => c[0] === 'session_end');
       expect(endCall![1].task_type).toBe('reviewing');
@@ -465,21 +465,21 @@ describe('useai_session_end', () => {
     it('falls back to session task type when task_type not provided', async () => {
       mockSessionTaskType = 'debugging';
 
-      await callTool('useai_session_end', {});
+      await callTool('useai_end', {});
 
       const endCall = mockAppendToChain.mock.calls.find((c: any[]) => c[0] === 'session_end');
       expect(endCall![1].task_type).toBe('debugging');
     });
 
     it('defaults languages to empty array when not provided', async () => {
-      await callTool('useai_session_end', {});
+      await callTool('useai_end', {});
 
       const endCall = mockAppendToChain.mock.calls.find((c: any[]) => c[0] === 'session_end');
       expect(endCall![1].languages).toEqual([]);
     });
 
     it('defaults files_touched to 0 when not provided', async () => {
-      await callTool('useai_session_end', {});
+      await callTool('useai_end', {});
 
       const endCall = mockAppendToChain.mock.calls.find((c: any[]) => c[0] === 'session_end');
       expect(endCall![1].files_touched).toBe(0);
@@ -490,7 +490,7 @@ describe('useai_session_end', () => {
     it('moves chain file from active to sealed directory', async () => {
       mockExistsSync.mockReturnValue(true);
 
-      await callTool('useai_session_end', {});
+      await callTool('useai_end', {});
 
       expect(mockExistsSync).toHaveBeenCalledWith(
         expect.stringContaining(mockSessionId)
@@ -504,7 +504,7 @@ describe('useai_session_end', () => {
     it('does not attempt rename if active chain file does not exist', async () => {
       mockExistsSync.mockReturnValue(false);
 
-      await callTool('useai_session_end', {});
+      await callTool('useai_end', {});
 
       expect(mockRenameSync).not.toHaveBeenCalled();
     });
@@ -516,7 +516,7 @@ describe('useai_session_end', () => {
       });
 
       // Should not throw
-      const result = await callTool('useai_session_end', {});
+      const result = await callTool('useai_end', {});
       expect(result.content).toHaveLength(1);
       expect(result.content[0].type).toBe('text');
     });
@@ -532,7 +532,7 @@ describe('useai_session_end', () => {
         return fallback;
       });
 
-      await callTool('useai_session_end', {
+      await callTool('useai_end', {
         task_type: 'coding',
         languages: ['python'],
         files_touched_count: 5,
@@ -558,7 +558,7 @@ describe('useai_session_end', () => {
     it('creates new sessions array when file is empty', async () => {
       mockReadJson.mockImplementation((_path: string, fallback: any) => fallback);
 
-      await callTool('useai_session_end', {});
+      await callTool('useai_end', {});
 
       expect(mockWriteJson).toHaveBeenCalledWith(
         expect.stringContaining('sessions.json'),
@@ -571,7 +571,7 @@ describe('useai_session_end', () => {
     it('includes chain hashes in the session seal', async () => {
       mockChainTipHash = 'deadbeef1234';
 
-      await callTool('useai_session_end', {});
+      await callTool('useai_end', {});
 
       expect(mockWriteJson).toHaveBeenCalledWith(
         expect.stringContaining('sessions.json'),
@@ -587,7 +587,7 @@ describe('useai_session_end', () => {
     it('uses GENESIS as chain_start_hash when no prior chain activity', async () => {
       mockChainTipHash = 'GENESIS';
 
-      await callTool('useai_session_end', {});
+      await callTool('useai_end', {});
 
       expect(mockWriteJson).toHaveBeenCalledWith(
         expect.stringContaining('sessions.json'),
@@ -609,7 +609,7 @@ describe('useai_session_end', () => {
         return fallback;
       });
 
-      await callTool('useai_session_end', {
+      await callTool('useai_end', {
         milestones: [
           { title: 'Implemented user authentication', category: 'feature', complexity: 'complex' },
           { title: 'Fixed race condition in background worker', category: 'bugfix' },
@@ -643,7 +643,7 @@ describe('useai_session_end', () => {
         return fallback;
       });
 
-      await callTool('useai_session_end', {
+      await callTool('useai_end', {
         milestones: [
           { title: 'Added unit tests for data validation', category: 'test' },
         ],
@@ -670,7 +670,7 @@ describe('useai_session_end', () => {
         return fallback;
       });
 
-      await callTool('useai_session_end', {
+      await callTool('useai_end', {
         milestones: [
           { title: 'Some milestone', category: 'feature' },
         ],
@@ -689,7 +689,7 @@ describe('useai_session_end', () => {
     });
 
     it('does not process milestones when none are provided', async () => {
-      await callTool('useai_session_end', {});
+      await callTool('useai_end', {});
 
       const milestoneCalls = mockAppendToChain.mock.calls.filter(
         (c: any[]) => c[0] === 'milestone'
@@ -698,7 +698,7 @@ describe('useai_session_end', () => {
     });
 
     it('does not process milestones when empty array is provided', async () => {
-      await callTool('useai_session_end', { milestones: [] });
+      await callTool('useai_end', { milestones: [] });
 
       const milestoneCalls = mockAppendToChain.mock.calls.filter(
         (c: any[]) => c[0] === 'milestone'
@@ -717,7 +717,7 @@ describe('useai_session_end', () => {
         return fallback;
       });
 
-      await callTool('useai_session_end', {
+      await callTool('useai_end', {
         milestones: [{ title: 'New work', category: 'refactor' }],
       });
 
@@ -740,7 +740,7 @@ describe('useai_session_end', () => {
         return fallback;
       });
 
-      await callTool('useai_session_end', {
+      await callTool('useai_end', {
         milestones: [{ title: 'Refactored state management layer', category: 'refactor' }],
       });
 
@@ -758,7 +758,7 @@ describe('useai_session_end', () => {
         return fallback;
       });
 
-      await callTool('useai_session_end', {
+      await callTool('useai_end', {
         languages: ['typescript', 'rust'],
         milestones: [{ title: 'Built responsive dashboard layout', category: 'feature' }],
       });
@@ -777,7 +777,7 @@ describe('useai_session_end', () => {
         return fallback;
       });
 
-      await callTool('useai_session_end', {
+      await callTool('useai_end', {
         milestones: [
           { title: 'First milestone', category: 'feature' },
           { title: 'Second milestone', category: 'bugfix' },
@@ -798,7 +798,7 @@ describe('useai_session_end', () => {
     it('includes formatted duration in response', async () => {
       mockGetSessionDuration.mockReturnValue(3600);
 
-      const result = await callTool('useai_session_end', {
+      const result = await callTool('useai_end', {
         task_type: 'coding',
       });
 
@@ -807,7 +807,7 @@ describe('useai_session_end', () => {
     });
 
     it('includes language list in response when provided', async () => {
-      const result = await callTool('useai_session_end', {
+      const result = await callTool('useai_end', {
         languages: ['typescript', 'python'],
       });
 
@@ -816,7 +816,7 @@ describe('useai_session_end', () => {
     });
 
     it('omits language string when no languages provided', async () => {
-      const result = await callTool('useai_session_end', {});
+      const result = await callTool('useai_end', {});
 
       expect(result.content[0].text).not.toContain('using');
     });
@@ -829,7 +829,7 @@ describe('useai_session_end', () => {
         return fallback;
       });
 
-      const result = await callTool('useai_session_end', {
+      const result = await callTool('useai_end', {
         milestones: [
           { title: 'First', category: 'feature' },
           { title: 'Second', category: 'bugfix' },
@@ -847,7 +847,7 @@ describe('useai_session_end', () => {
         return fallback;
       });
 
-      const result = await callTool('useai_session_end', {
+      const result = await callTool('useai_end', {
         milestones: [{ title: 'Single achievement', category: 'feature' }],
       });
 
@@ -870,7 +870,7 @@ describe('getConfig helper', () => {
       return fallback;
     });
 
-    await callTool('useai_session_end', {
+    await callTool('useai_end', {
       milestones: [{ title: 'Test', category: 'test' }],
     });
 
@@ -884,7 +884,7 @@ describe('getConfig helper', () => {
   it('uses default config when file does not exist', async () => {
     mockReadJson.mockImplementation((_path: string, fallback: any) => fallback);
 
-    await callTool('useai_session_end', {
+    await callTool('useai_end', {
       milestones: [{ title: 'Test', category: 'test' }],
     });
 
@@ -900,7 +900,7 @@ describe('getSessions helper', () => {
   it('returns empty array as fallback when sessions file does not exist', async () => {
     mockReadJson.mockImplementation((_path: string, fallback: any) => fallback);
 
-    await callTool('useai_session_end', {});
+    await callTool('useai_end', {});
 
     // Verify readJson was called for sessions file with empty array fallback
     // Since the mock returns the fallback and sessions.json doesn't exist,
@@ -926,7 +926,7 @@ describe('getSessions helper', () => {
       return fallback;
     });
 
-    await callTool('useai_session_end', {});
+    await callTool('useai_end', {});
 
     // The new session should be appended to existing ones
     expect(mockWriteJson).toHaveBeenCalledWith(
@@ -947,7 +947,7 @@ describe('getMilestones helper', () => {
       return fallback;
     });
 
-    await callTool('useai_session_end', {
+    await callTool('useai_end', {
       milestones: [{ title: 'Test milestone', category: 'feature' }],
     });
 
@@ -970,7 +970,7 @@ describe('full session lifecycle', () => {
   it('start → heartbeat → end produces consistent chain records', async () => {
     // Start session
     mockDetectClient.mockReturnValue('claude');
-    await callTool('useai_session_start', { task_type: 'coding' });
+    await callTool('useai_start', { task_type: 'coding' });
 
     expect(mockResetSession).toHaveBeenCalled();
     expect(mockAppendToChain).toHaveBeenCalledWith('session_start', expect.any(Object));
@@ -999,7 +999,7 @@ describe('full session lifecycle', () => {
 
     mockReadJson.mockImplementation((_path: string, fallback: any) => fallback);
 
-    await callTool('useai_session_end', {
+    await callTool('useai_end', {
       languages: ['typescript'],
       files_touched_count: 8,
       milestones: [{ title: 'Built responsive dashboard layout', category: 'feature', complexity: 'complex' }],
@@ -1016,7 +1016,7 @@ describe('edge cases', () => {
   it('handles session end with zero duration', async () => {
     mockGetSessionDuration.mockReturnValue(0);
 
-    const result = await callTool('useai_session_end', {});
+    const result = await callTool('useai_end', {});
 
     expect(result.content[0].text).toContain('Session ended');
     const endCall = mockAppendToChain.mock.calls.find((c: any[]) => c[0] === 'session_end');
@@ -1026,13 +1026,13 @@ describe('edge cases', () => {
   it('handles session end with very long duration', async () => {
     mockGetSessionDuration.mockReturnValue(86400); // 24 hours
 
-    const result = await callTool('useai_session_end', {});
+    const result = await callTool('useai_end', {});
 
     expect(result.content[0].text).toContain('Session ended');
   });
 
   it('handles session end with many languages', async () => {
-    const result = await callTool('useai_session_end', {
+    const result = await callTool('useai_end', {
       languages: ['typescript', 'python', 'rust', 'go', 'java'],
     });
 
@@ -1041,7 +1041,7 @@ describe('edge cases', () => {
   });
 
   it('handles session end with zero files touched', async () => {
-    await callTool('useai_session_end', { files_touched_count: 0 });
+    await callTool('useai_end', { files_touched_count: 0 });
 
     const endCall = mockAppendToChain.mock.calls.find((c: any[]) => c[0] === 'session_end');
     expect(endCall![1].files_touched).toBe(0);
@@ -1055,7 +1055,7 @@ describe('edge cases', () => {
       return fallback;
     });
 
-    await callTool('useai_session_end', {
+    await callTool('useai_end', {
       milestones: [
         { title: 'Simple config change', category: 'setup', complexity: 'simple' },
         { title: 'Complex auth refactor', category: 'refactor', complexity: 'complex' },

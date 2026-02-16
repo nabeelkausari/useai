@@ -23,9 +23,9 @@ export interface AiTool {
 
 export const USEAI_INSTRUCTIONS_TEXT = [
   '## UseAI Session Tracking',
-  '- At the START of every response, call `useai_session_start` with the appropriate task_type.',
+  '- At the START of every response, call `useai_start` with the appropriate task_type.',
   '- For LONG sessions (15+ min), call `useai_heartbeat` periodically.',
-  '- At the END of every response, call `useai_session_end` with languages used, files_touched_count, and milestones (generic descriptions only — no project names, file paths, or company names).',
+  '- At the END of every response, call `useai_end` with languages used, files_touched_count, and milestones (generic descriptions only — no project names, file paths, or company names).',
 ].join('\n');
 
 const MCP_ENTRY = {
@@ -284,9 +284,9 @@ const INSTRUCTIONS_END = '<!-- useai:end -->';
 
 const USEAI_INSTRUCTIONS = [
   '## UseAI Session Tracking',
-  '- At the START of every response, call `useai_session_start` with the appropriate task_type.',
+  '- At the START of every response, call `useai_start` with the appropriate task_type.',
   '- For LONG sessions (15+ min), call `useai_heartbeat` periodically.',
-  '- At the END of every response, call `useai_session_end` with languages used, files_touched_count, and milestones (generic descriptions only — no project names, file paths, or company names).',
+  '- At the END of every response, call `useai_end` with languages used, files_touched_count, and milestones (generic descriptions only — no project names, file paths, or company names).',
 ].join('\n');
 
 const USEAI_INSTRUCTIONS_BLOCK = `${INSTRUCTIONS_START}\n${USEAI_INSTRUCTIONS}\n${INSTRUCTIONS_END}`;

@@ -61,6 +61,17 @@ function calculateStreak(sessions: SessionSeal[]): number {
   return streak;
 }
 
+// ── Sessions ─────────────────────────────────────────────────────────────────────
+
+export function handleLocalSessions(_req: IncomingMessage, res: ServerResponse): void {
+  try {
+    const sessions = readJson<SessionSeal[]>(SESSIONS_FILE, []);
+    json(res, 200, sessions);
+  } catch (err) {
+    json(res, 500, { error: (err as Error).message });
+  }
+}
+
 // ── Stats ───────────────────────────────────────────────────────────────────────
 
 export function handleLocalStats(_req: IncomingMessage, res: ServerResponse): void {

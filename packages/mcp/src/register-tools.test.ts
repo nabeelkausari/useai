@@ -127,20 +127,20 @@ describe('registerTools', () => {
 
     expect(server.tool).toHaveBeenCalledTimes(3);
     expect(server._tools.map((t) => t.name)).toEqual([
-      'useai_session_start',
+      'useai_start',
       'useai_heartbeat',
-      'useai_session_end',
+      'useai_end',
     ]);
   });
 
   // ── session_start ──────────────────────────────────────────────────────────
 
-  describe('useai_session_start', () => {
+  describe('useai_start', () => {
     let handler: ToolHandler;
 
     beforeEach(() => {
       registerTools(server as never, session as never);
-      handler = server.getToolHandler('useai_session_start');
+      handler = server.getToolHandler('useai_start');
     });
 
     it('resets the session state when invoked', async () => {
@@ -292,12 +292,12 @@ describe('registerTools', () => {
 
   // ── session_end ────────────────────────────────────────────────────────────
 
-  describe('useai_session_end', () => {
+  describe('useai_end', () => {
     let handler: ToolHandler;
 
     beforeEach(() => {
       registerTools(server as never, session as never);
-      handler = server.getToolHandler('useai_session_end');
+      handler = server.getToolHandler('useai_end');
     });
 
     it('appends a session_end event to the chain with session summary', async () => {

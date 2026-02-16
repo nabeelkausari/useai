@@ -1,6 +1,7 @@
 import { existsSync, readFileSync, unlinkSync } from 'node:fs';
 import { spawn } from 'node:child_process';
 import { DAEMON_PID_FILE, DAEMON_PORT, DAEMON_HEALTH_URL } from '../constants/paths.js';
+import { VERSION } from '../constants/version.js';
 import { resolveNpxPath } from './resolve-npx.js';
 
 export interface PidFileData {
@@ -81,23 +82,31 @@ export async function killDaemon(): Promise<void> {
 }
 
 /**
- * Ensure the daemon is running and healthy. Self-healing:
- * 1. If /health responds 200, return true immediately.
- * 2. If PID exists but unhealthy → kill, clean up, re-spawn.
- * 3. If no daemon → spawn a new one.
- * 4. Poll /health every 300ms for up to 8s.
+ * Ensure the daemon is running, healthy, AND at the correct version.
+ * 1. If /health responds 200 with matching version, return true.
+ * 2. If /health responds but version mismatches → kill and re-spawn.
+ * 3. If PID exists but unhealthy → kill, clean up, re-spawn.
+ * 4. If no daemon → spawn a new one.
+ * 5. Poll /health every 300ms for up to 8s.
  */
 export async function ensureDaemon(): Promise<boolean> {
-  // 1. Quick health check
-  if (await checkDaemonHealth()) return true;
+  // 1. Quick health check with version validation
+  const health = await fetchDaemonHealth();
+  if (health && health.version === VERSION) return true;
 
-  // 2. Kill unhealthy/stale process
-  const pid = readPidFile();
-  if (pid && isProcessRunning(pid.pid)) {
+  // Version mismatch — kill the outdated daemon
+  if (health) {
     await killDaemon();
-  } else if (pid) {
-    // Stale PID file
-    try { unlinkSync(DAEMON_PID_FILE); } catch { /* ignore */ }
+  }
+
+  // 2. Clean up unhealthy/stale process (health was null — no response)
+  if (!health) {
+    const pid = readPidFile();
+    if (pid && isProcessRunning(pid.pid)) {
+      await killDaemon();
+    } else if (pid) {
+      try { unlinkSync(DAEMON_PID_FILE); } catch { /* ignore */ }
+    }
   }
 
   // 3. Spawn new daemon

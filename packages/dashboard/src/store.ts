@@ -1,0 +1,74 @@
+import { create } from 'zustand';
+import type { SessionSeal, Milestone, LocalConfig } from './lib/api';
+import { fetchSessions, fetchMilestones, fetchConfig } from './lib/api';
+
+export type TimeScale = '15m' | '30m' | '1h' | '12h' | '24h';
+
+export const SCALE_MS: Record<TimeScale, number> = {
+  '15m': 15 * 60 * 1000,
+  '30m': 30 * 60 * 1000,
+  '1h': 60 * 60 * 1000,
+  '12h': 12 * 60 * 60 * 1000,
+  '24h': 24 * 60 * 60 * 1000,
+};
+
+export interface Filters {
+  category: string;
+  client: string;
+  project: string;
+}
+
+export interface DashboardState {
+  sessions: SessionSeal[];
+  milestones: Milestone[];
+  config: LocalConfig | null;
+  loading: boolean;
+  timeTravelTime: number | null; // null = live
+  timeScale: TimeScale;
+  filters: Filters;
+
+  loadAll: () => Promise<void>;
+  setTimeTravelTime: (t: number | null) => void;
+  setTimeScale: (s: TimeScale) => void;
+  setFilter: (key: keyof Filters, value: string) => void;
+}
+
+export const useDashboardStore = create<DashboardState>((set) => ({
+  sessions: [],
+  milestones: [],
+  config: null,
+  loading: true,
+  timeTravelTime: null,
+  timeScale: (() => {
+    try {
+      const saved = localStorage.getItem('useai-time-scale');
+      const valid: TimeScale[] = ['15m', '30m', '1h', '12h', '24h'];
+      if (saved && valid.includes(saved as TimeScale)) return saved as TimeScale;
+    } catch { /* ignore */ }
+    return '1h' as TimeScale;
+  })(),
+  filters: { category: 'all', client: 'all', project: 'all' },
+
+  loadAll: async () => {
+    try {
+      const [sessions, milestones, config] = await Promise.all([
+        fetchSessions(),
+        fetchMilestones(),
+        fetchConfig(),
+      ]);
+      set({ sessions, milestones, config, loading: false });
+    } catch {
+      set({ loading: false });
+    }
+  },
+
+  setTimeTravelTime: (t) => set({ timeTravelTime: t }),
+
+  setTimeScale: (s) => {
+    try { localStorage.setItem('useai-time-scale', s); } catch { /* ignore */ }
+    set({ timeScale: s });
+  },
+
+  setFilter: (key, value) =>
+    set((state) => ({ filters: { ...state.filters, [key]: value } })),
+}));

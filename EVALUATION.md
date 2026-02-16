@@ -161,7 +161,7 @@ Session metrics — the lightweight stats that power the leaderboard and profile
 
 #### Category 2: Milestones (manual publish only)
 
-Milestones are captured automatically as part of ending a session via `useai_session_end`, not via a separate tool call. The AI summarizes what was accomplished during the session and records it as part of the session seal. Milestones with optional attachments (screenshots/videos) represent what was built. **Never auto-published.**
+Milestones are captured automatically as part of ending a session via `useai_end`, not via a separate tool call. The AI summarizes what was accomplished during the session and records it as part of the session seal. Milestones with optional attachments (screenshots/videos) represent what was built. **Never auto-published.**
 
 | Field | Example | Privacy Level |
 |-------|---------|---------------|
@@ -370,12 +370,12 @@ The MCP server exposes **3 tools, all 100% local.** Zero network calls.
 
 | Tool | What It Does | Where Data Goes |
 |------|-------------|-----------------|
-| `useai_session_start` | Start session, write to chain | Local only |
+| `useai_start` | Start session, write to chain | Local only |
 | `useai_heartbeat` | Periodic ping, write to chain | Local only |
-| `useai_session_end` | End session, record milestones, create seal, write to chain | Local only |
+| `useai_end` | End session, record milestones, create seal, write to chain | Local only |
 
 **Removed from MCP (moved to CLI or folded in):**
-- `useai_milestone` → folded into `useai_session_end` (milestones captured at session end)
+- `useai_milestone` → folded into `useai_end` (milestones captured at session end)
 - `useai_attach` → `useai publish --attach` (CLI, during publish workflow)
 - `useai_stats` → `useai stats` (CLI — read local stats: streak, hours, tools)
 - `useai_local_data` → `useai status` (CLI — transparency dashboard)

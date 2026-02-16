@@ -29,6 +29,7 @@ import { registerTools } from './register-tools.js';
 import { getDashboardHtml } from './dashboard/html.js';
 import {
   handleLocalStats,
+  handleLocalSessions,
   handleLocalMilestones,
   handleLocalConfig,
   handleLocalSync,
@@ -395,6 +396,7 @@ export async function startDaemon(port?: number): Promise<void> {
     // Local API
     if (url.pathname.startsWith('/api/local/') && req.method === 'GET') {
       if (url.pathname === '/api/local/stats') { handleLocalStats(req, res); return; }
+      if (url.pathname === '/api/local/sessions') { handleLocalSessions(req, res); return; }
       if (url.pathname === '/api/local/milestones') { handleLocalMilestones(req, res); return; }
       if (url.pathname === '/api/local/config') { handleLocalConfig(req, res); return; }
     }

@@ -1,0 +1,90 @@
+const API = '';
+
+async function get<T>(path: string): Promise<T> {
+  const res = await fetch(`${API}${path}`);
+  if (!res.ok) throw new Error(`${res.status} ${res.statusText}`);
+  return res.json() as Promise<T>;
+}
+
+async function post<T>(path: string, body?: unknown): Promise<T> {
+  const res = await fetch(`${API}${path}`, {
+    method: 'POST',
+    headers: body ? { 'Content-Type': 'application/json' } : undefined,
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}));
+    throw new Error((data as { message?: string }).message ?? `${res.status} ${res.statusText}`);
+  }
+  return res.json() as Promise<T>;
+}
+
+// ── Data endpoints ───────────────────────────────────────────────────────────
+
+export interface SessionSeal {
+  session_id: string;
+  client: string;
+  task_type: string;
+  languages: string[];
+  files_touched: number;
+  project?: string;
+  started_at: string;
+  ended_at: string;
+  duration_seconds: number;
+  heartbeat_count: number;
+  record_count: number;
+  chain_start_hash: string;
+  chain_end_hash: string;
+  seal_signature: string;
+}
+
+export interface Milestone {
+  id: string;
+  session_id: string;
+  title: string;
+  private_title?: string;
+  project?: string;
+  category: string;
+  complexity: string;
+  duration_minutes: number;
+  languages: string[];
+  client: string;
+  created_at: string;
+  published: boolean;
+  published_at: string | null;
+  chain_hash: string;
+}
+
+export interface LocalConfig {
+  authenticated: boolean;
+  email: string | null;
+  username: string | null;
+  last_sync_at: string | null;
+  auto_sync: boolean;
+}
+
+export function fetchSessions(): Promise<SessionSeal[]> {
+  return get('/api/local/sessions');
+}
+
+export function fetchMilestones(): Promise<Milestone[]> {
+  return get('/api/local/milestones');
+}
+
+export function fetchConfig(): Promise<LocalConfig> {
+  return get('/api/local/config');
+}
+
+// ── Auth/Sync ────────────────────────────────────────────────────────────────
+
+export function postSendOtp(email: string): Promise<{ message: string }> {
+  return post('/api/local/auth/send-otp', { email });
+}
+
+export function postVerifyOtp(email: string, code: string): Promise<{ success: boolean; email?: string; username?: string }> {
+  return post('/api/local/auth/verify-otp', { email, code });
+}
+
+export function postSync(): Promise<{ success: boolean; last_sync_at?: string; error?: string }> {
+  return post('/api/local/sync');
+}

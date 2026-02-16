@@ -64,7 +64,7 @@ export function registerTools(server: McpServer, session: SessionState): void {
   // ── Tool 1: Session Start ────────────────────────────────────────────────
 
   server.tool(
-    'useai_session_start',
+    'useai_start',
     'Start tracking an AI coding session. ' +
       'Call this at the beginning of every response.',
     {
@@ -125,7 +125,7 @@ export function registerTools(server: McpServer, session: SessionState): void {
   // ── Tool 3: Session End ──────────────────────────────────────────────────
 
   server.tool(
-    'useai_session_end',
+    'useai_end',
     'End the current AI coding session and record milestones. ' +
       'Each milestone needs TWO titles: (1) a generic public "title" safe for public display ' +
       '(NEVER include project names, file names, class names, or any identifying details), ' +
