@@ -10,6 +10,9 @@ dist/
 *.log
 *.tsbuildinfo
 
+# Drizzle migrations
+**/drizzle/
+
 # coverit
 test-results/
 playwright-report/

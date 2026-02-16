@@ -138,10 +138,47 @@ export function getDashboardHtml(): string {
     border-bottom: 1px solid var(--border);
   }
   .milestone-item:last-child { border-bottom: none; }
-  .milestone-title {
+  .milestone-title-block {
     flex: 1;
+    min-width: 0;
+  }
+  .milestone-title {
     font-size: 0.88rem;
     color: var(--text);
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .milestone-title .title-text {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .milestone-public-title {
+    font-size: 0.75rem;
+    color: var(--muted);
+    margin-top: 2px;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+  .milestone-public-title .globe-icon {
+    opacity: 0.5;
+    flex-shrink: 0;
+  }
+  .private-icon {
+    flex-shrink: 0;
+    color: var(--amber-dim);
+    opacity: 0.7;
+  }
+  .project-tag {
+    font-size: 0.68rem;
+    padding: 1px 6px;
+    border-radius: 3px;
+    background: #252520;
+    color: var(--amber-dim);
+    font-family: 'SF Mono', 'Fira Code', monospace;
+    flex-shrink: 0;
+    white-space: nowrap;
   }
   .milestone-meta {
     display: flex;
@@ -414,6 +451,8 @@ export function getDashboardHtml(): string {
     }
     section.style.display = 'block';
     var recent = milestones.slice(-20).reverse();
+    var lockSvg = '<svg class="private-icon" width="12" height="12" viewBox="0 0 16 16" fill="currentColor"><path d="M4 7V5a4 4 0 118 0v2h1a1 1 0 011 1v6a1 1 0 01-1 1H3a1 1 0 01-1-1V8a1 1 0 011-1h1zm2-2v2h4V5a2 2 0 10-4 0z"/></svg>';
+    var globeSvg = '<svg class="globe-icon" width="10" height="10" viewBox="0 0 16 16" fill="currentColor"><path d="M8 0a8 8 0 100 16A8 8 0 008 0zm5.3 5H11a13 13 0 00-1-3.2A6 6 0 0113.3 5zM8 1.5c.7.9 1.2 2.1 1.5 3.5h-3C6.8 3.6 7.3 2.4 8 1.5zM1.5 9a6 6 0 010-2h2.6a14 14 0 000 2H1.5zM2.7 11H5a13 13 0 001 3.2A6 6 0 012.7 11zM5 11h6a11 11 0 01-1.5 3.5c-.3.4-.7.7-1.1.9a6 6 0 01-1.9-1c-.4-.5-.7-1-.9-1.5-.2-.5-.4-1.2-.6-1.9zm6.9 0h2.4a6 6 0 01-3.3 3.2c.5-.9.8-2 1-3.2zm2.6-2h-2.6a14 14 0 000-2h2.6a6 6 0 010 2zM5.1 7a12 12 0 000 2H11a12 12 0 000-2H5.1zM6 1.8A6 6 0 012.7 5H5a13 13 0 011-3.2z"/></svg>';
     list.innerHTML = recent.map(function(m) {
       var date = '';
       if (m.created_at) {
@@ -425,8 +464,19 @@ export function getDashboardHtml(): string {
         }
       }
       var dur = fmtDuration(m.duration_minutes);
+      var hasPrivate = !!m.private_title;
+      var displayTitle = hasPrivate ? m.private_title : m.title;
+      var projectTag = m.project ? '<span class="project-tag">' + escapeHtml(m.project) + '</span>' : '';
+      var titleLine = '<div class="milestone-title">' +
+        (hasPrivate ? lockSvg : '') +
+        '<span class="title-text">' + escapeHtml(displayTitle) + '</span>' +
+        projectTag +
+      '</div>';
+      var publicLine = hasPrivate
+        ? '<div class="milestone-public-title">' + globeSvg + escapeHtml(m.title) + '</div>'
+        : '';
       return '<div class="milestone-item">' +
-        '<div class="milestone-title">' + escapeHtml(m.title) + '</div>' +
+        '<div class="milestone-title-block">' + titleLine + publicLine + '</div>' +
         '<div class="milestone-meta">' +
           '<span class="' + badgeClass(m.category) + '">' + escapeHtml(m.category) + '</span>' +
           (m.complexity ? '<span class="complexity">' + escapeHtml(m.complexity) + '</span>' : '') +

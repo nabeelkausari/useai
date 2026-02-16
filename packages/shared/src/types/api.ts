@@ -19,6 +19,7 @@ export interface PublishPayload {
   milestones: {
     id: string;
     title: string;
+    private_title?: string;
     category: string;
     complexity: string;
     duration_minutes: number;

@@ -7,6 +7,7 @@ import * as schema from '../database/schema';
 interface MilestoneInput {
   id: string;
   title: string;
+  private_title?: string;
   category: string;
   complexity: string;
   duration_minutes: number;
@@ -28,6 +29,7 @@ export class MilestonesService {
         userId,
         sessionId: m.id,
         title: m.title,
+        privateTitle: m.private_title,
         category: m.category,
         complexity: m.complexity,
         durationMinutes: m.duration_minutes,

@@ -15,6 +15,7 @@ export interface SessionSeal {
   task_type: string;
   languages: string[];
   files_touched: number;
+  project?: string;
   started_at: string;
   ended_at: string;
   duration_seconds: number;

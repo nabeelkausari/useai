@@ -1,6 +1,6 @@
 import { type KeyObject } from 'node:crypto';
 import { appendFileSync, existsSync } from 'node:fs';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 
 import {
   ACTIVE_DIR,
@@ -28,6 +28,7 @@ export class SessionState {
   sessionRecordCount: number;
   clientName: string;
   sessionTaskType: string;
+  project: string | null;
   chainTipHash: string;
   signingKey: KeyObject | null;
   signingAvailable: boolean;
@@ -39,6 +40,7 @@ export class SessionState {
     this.sessionRecordCount = 0;
     this.clientName = 'unknown';
     this.sessionTaskType = 'coding';
+    this.project = null;
     this.chainTipHash = GENESIS_HASH;
     this.signingKey = null;
     this.signingAvailable = false;
@@ -52,6 +54,11 @@ export class SessionState {
     this.chainTipHash = GENESIS_HASH;
     // Preserve clientName — it's set once per MCP connection (handshake or env detection)
     this.sessionTaskType = 'coding';
+    this.detectProject();
+  }
+
+  detectProject(): void {
+    this.project = basename(process.cwd());
   }
 
   setClient(name: string): void {

@@ -1,5 +1,5 @@
 import { Injectable, Inject, NotFoundException } from '@nestjs/common';
-import { eq, sql } from 'drizzle-orm';
+import { eq, sql, desc } from 'drizzle-orm';
 import { DRIZZLE } from '../database/database.provider';
 import type { DrizzleDB } from '../database/database.provider';
 import * as schema from '../database/schema';
@@ -41,6 +41,19 @@ export class ProfilesService {
     const verified = syncRecords.filter((r) => r.verificationTier === 'verified').length;
     const verificationRate = syncRecords.length > 0 ? verified / syncRecords.length : 0;
 
+    // Fetch recent public milestones (public title only, no private_title)
+    const recentMilestones = await this.db
+      .select({
+        title: schema.milestones.title,
+        category: schema.milestones.category,
+        complexity: schema.milestones.complexity,
+        createdAt: schema.milestones.createdAt,
+      })
+      .from(schema.milestones)
+      .where(eq(schema.milestones.userId, user.id))
+      .orderBy(desc(schema.milestones.createdAt))
+      .limit(20);
+
     return {
       username: user.username,
       display_name: user.displayName,
@@ -53,6 +66,7 @@ export class ProfilesService {
       top_languages: [],
       verification_rate: Math.round(verificationRate * 100) / 100,
       member_since: user.createdAt.toISOString(),
+      milestones: recentMilestones,
     };
   }
 }

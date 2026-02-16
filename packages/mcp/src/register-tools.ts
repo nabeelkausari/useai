@@ -81,6 +81,7 @@ export function registerTools(server: McpServer, session: SessionState): void {
       const record = session.appendToChain('session_start', {
         client: session.clientName,
         task_type: session.sessionTaskType,
+        project: session.project,
         version: VERSION,
       });
 
@@ -126,11 +127,13 @@ export function registerTools(server: McpServer, session: SessionState): void {
   server.tool(
     'useai_session_end',
     'End the current AI coding session and record milestones. ' +
-      'CRITICAL PRIVACY REQUIREMENT: Milestone titles must be COMPLETELY GENERIC. ' +
-      'NEVER include project names, repository names, product names, package names, file names, file paths, class names, API endpoints, database names, or company names. ' +
-      'Write as if describing the work to a stranger with zero knowledge of the codebase. ' +
-      'GOOD: "Implemented user authentication", "Fixed race condition in background worker", "Added unit tests for data validation". ' +
-      'BAD: "Fixed bug in Acme auth service", "Updated UserService.ts", "Investigated ProjectX pipeline".',
+      'Each milestone needs TWO titles: (1) a generic public "title" safe for public display ' +
+      '(NEVER include project names, file names, class names, or any identifying details), ' +
+      'and (2) an optional detailed "private_title" for the user\'s own records that CAN include ' +
+      'project names, file names, and specific details. ' +
+      'GOOD title: "Implemented user authentication". ' +
+      'GOOD private_title: "Added JWT auth to UseAI API server". ' +
+      'BAD title: "Fixed bug in Acme auth service".',
     {
       task_type: z
         .enum(['coding', 'debugging', 'testing', 'planning', 'reviewing', 'documenting', 'learning', 'other'])
@@ -146,9 +149,10 @@ export function registerTools(server: McpServer, session: SessionState): void {
         .describe('Approximate number of files created or modified (count only, no names)'),
       milestones: z.array(z.object({
         title: z.string().describe("PRIVACY-CRITICAL: Generic description of what was accomplished. NEVER include project names, repo names, product names, package names, file names, file paths, class names, API endpoints, database names, company names, or ANY identifier that could reveal which codebase this work was done in. Write as if describing the work to a stranger. GOOD: 'Implemented user authentication', 'Fixed race condition in background worker', 'Added unit tests for data validation', 'Refactored state management layer'. BAD: 'Fixed bug in Acme auth', 'Investigated ProjectX pipeline', 'Updated UserService.ts in src/services/', 'Added tests for coverit MCP tool'"),
+        private_title: z.string().optional().describe("Detailed description for the user's private records. CAN include project names, file names, and specific details. Example: 'Added private/public milestone support to UseAI MCP server'"),
         category: z.enum(['feature', 'bugfix', 'refactor', 'test', 'docs', 'setup', 'deployment', 'other']).describe('Type of work completed'),
         complexity: z.enum(['simple', 'medium', 'complex']).optional().describe('How complex was this task?'),
-      })).optional().describe('What was accomplished this session? List each distinct piece of work completed. Describe generically — no project names, file names, or proprietary details.'),
+      })).optional().describe('What was accomplished this session? List each distinct piece of work completed. Provide both a generic public title and an optional detailed private_title.'),
     },
     async ({ task_type, languages, files_touched_count, milestones: milestonesInput }) => {
       const duration = session.getSessionDuration();
@@ -172,6 +176,7 @@ export function registerTools(server: McpServer, session: SessionState): void {
         task_type: finalTaskType,
         languages: languages ?? [],
         files_touched: files_touched_count ?? 0,
+        project: session.project,
         started_at: new Date(session.sessionStartTime).toISOString(),
         ended_at: now,
         duration_seconds: duration,
@@ -209,6 +214,7 @@ export function registerTools(server: McpServer, session: SessionState): void {
         task_type: finalTaskType,
         languages: languages ?? [],
         files_touched: files_touched_count ?? 0,
+        project: session.project ?? undefined,
         started_at: new Date(session.sessionStartTime).toISOString(),
         ended_at: now,
         duration_seconds: duration,
@@ -234,6 +240,7 @@ export function registerTools(server: McpServer, session: SessionState): void {
           for (const m of milestonesInput) {
             const record = session.appendToChain('milestone', {
               title: m.title,
+              private_title: m.private_title,
               category: m.category,
               complexity: m.complexity ?? 'medium',
               duration_minutes: durationMinutes,
@@ -244,6 +251,8 @@ export function registerTools(server: McpServer, session: SessionState): void {
               id: `m_${randomUUID().slice(0, 8)}`,
               session_id: session.sessionId,
               title: m.title,
+              private_title: m.private_title,
+              project: session.project ?? undefined,
               category: m.category,
               complexity: m.complexity ?? 'medium',
               duration_minutes: durationMinutes,

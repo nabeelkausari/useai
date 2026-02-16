@@ -23,8 +23,9 @@ export const milestonesCommand = new Command('milestones')
         ? chalk.green('published')
         : chalk.yellow('local');
 
+      const displayTitle = m.private_title ?? m.title;
       console.log(
-        `\n  ${chalk.bold(m.title)}  ${status}`,
+        `\n  ${chalk.bold(displayTitle)}  ${status}`,
       );
       console.log(
         table([
@@ -36,16 +37,18 @@ export const milestonesCommand = new Command('milestones')
       );
 
       if (opts.verbose) {
-        console.log(
-          table([
-            ['ID', chalk.dim(m.id)],
-            ['Session', chalk.dim(m.session_id)],
-            ['Client', m.client],
-            ['Languages', m.languages.join(', ') || 'none'],
-            ['Chain hash', chalk.dim(m.chain_hash.slice(0, 16) + '...')],
-            ['Published at', m.published_at ?? 'n/a'],
-          ]),
-        );
+        const verboseRows: [string, string][] = [
+          ['ID', chalk.dim(m.id)],
+          ['Session', chalk.dim(m.session_id)],
+          ['Client', m.client],
+          ['Languages', m.languages.join(', ') || 'none'],
+          ['Chain hash', chalk.dim(m.chain_hash.slice(0, 16) + '...')],
+          ['Published at', m.published_at ?? 'n/a'],
+        ];
+        if (m.private_title) {
+          verboseRows.push(['Public title', m.title]);
+        }
+        console.log(table(verboseRows));
       }
     }
 

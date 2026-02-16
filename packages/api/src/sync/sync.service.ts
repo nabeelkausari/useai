@@ -21,6 +21,7 @@ interface SessionSeal {
   task_type: string;
   languages: string[];
   files_touched: number;
+  project?: string;
   started_at: string;
   ended_at: string;
   duration_seconds: number;
@@ -100,6 +101,7 @@ export class SyncService {
           taskType: session.task_type,
           languages: session.languages,
           filesTouched: session.files_touched,
+          project: session.project,
           startedAt: session.started_at,
           endedAt: session.ended_at,
           durationSeconds: session.duration_seconds,
