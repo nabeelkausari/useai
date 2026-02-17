@@ -35,9 +35,15 @@ export class SessionState {
   chainTipHash: string;
   signingKey: KeyObject | null;
   signingAvailable: boolean;
+  /** Stable ID for the entire MCP connection (conversation). Survives reset(). */
+  conversationId: string;
+  /** 0-based index of the current session within this conversation. */
+  conversationIndex: number;
 
   constructor() {
     this.sessionId = generateSessionId();
+    this.conversationId = generateSessionId(); // One ID for the whole conversation
+    this.conversationIndex = 0;
     this.sessionStartTime = Date.now();
     this.heartbeatCount = 0;
     this.sessionRecordCount = 0;
@@ -58,7 +64,8 @@ export class SessionState {
     this.heartbeatCount = 0;
     this.sessionRecordCount = 0;
     this.chainTipHash = GENESIS_HASH;
-    // Preserve clientName — it's set once per MCP connection (handshake or env detection)
+    // Preserve clientName and conversationId — set once per MCP connection
+    this.conversationIndex++;
     this.sessionTaskType = 'coding';
     this.sessionTitle = null;
     this.sessionPrivateTitle = null;

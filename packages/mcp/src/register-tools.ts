@@ -93,6 +93,8 @@ export function registerTools(server: McpServer, session: SessionState): void {
         client: session.clientName,
         task_type: session.sessionTaskType,
         project: session.project,
+        conversation_id: session.conversationId,
+        conversation_index: session.conversationIndex,
         version: VERSION,
       };
 
@@ -105,7 +107,7 @@ export function registerTools(server: McpServer, session: SessionState): void {
         content: [
           {
             type: 'text' as const,
-            text: `useai session started — ${session.sessionTaskType} on ${session.clientName} · ${session.sessionId.slice(0, 8)} · ${session.signingAvailable ? 'signed' : 'unsigned'}`,
+            text: `useai session started — ${session.sessionTaskType} on ${session.clientName} · ${session.sessionId.slice(0, 8)} · conv ${session.conversationId.slice(0, 8)}#${session.conversationIndex} · ${session.signingAvailable ? 'signed' : 'unsigned'}`,
           },
         ],
       };
@@ -201,6 +203,8 @@ export function registerTools(server: McpServer, session: SessionState): void {
       // Create session seal
       const sealData = JSON.stringify({
         session_id: session.sessionId,
+        conversation_id: session.conversationId,
+        conversation_index: session.conversationIndex,
         client: session.clientName,
         task_type: finalTaskType,
         languages: languages ?? [],
@@ -243,6 +247,8 @@ export function registerTools(server: McpServer, session: SessionState): void {
       // Append seal to sessions index
       const seal: SessionSeal = {
         session_id: session.sessionId,
+        conversation_id: session.conversationId,
+        conversation_index: session.conversationIndex,
         client: session.clientName,
         task_type: finalTaskType,
         languages: languages ?? [],

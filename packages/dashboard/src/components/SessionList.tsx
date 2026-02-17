@@ -1,8 +1,137 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
+import { ChevronDown, MessageSquare } from 'lucide-react';
+import { motion, AnimatePresence } from 'motion/react';
 import type { SessionSeal, Milestone } from '../lib/api';
 import type { Filters } from '../store';
-import { groupSessionsWithMilestones } from '../lib/stats';
+import { groupSessionsWithMilestones, groupIntoConversations } from '../lib/stats';
+import type { ConversationGroup } from '../lib/stats';
 import { SessionCard } from './SessionCard';
+import { TOOL_COLORS } from '../lib/constants';
+
+function formatDuration(seconds: number): string {
+  if (seconds < 60) return `${seconds}s`;
+  const mins = Math.round(seconds / 60);
+  if (mins < 60) return `${mins}m`;
+  const h = Math.floor(mins / 60);
+  const m = mins % 60;
+  return m > 0 ? `${h}h ${m}m` : `${h}h`;
+}
+
+function ConversationCard({ group, defaultExpanded }: { group: ConversationGroup; defaultExpanded: boolean }) {
+  const [expanded, setExpanded] = useState(defaultExpanded);
+  const isSingle = group.sessions.length === 1;
+
+  // For single-session conversations, just render the session card directly
+  if (isSingle) {
+    const sg = group.sessions[0]!;
+    return (
+      <SessionCard
+        session={sg.session}
+        milestones={sg.milestones}
+        defaultExpanded={defaultExpanded && sg.milestones.length > 0}
+      />
+    );
+  }
+
+  // Multi-session conversation — show a wrapper
+  const color = TOOL_COLORS[group.sessions[0]!.session.client] ?? '#91919a';
+  const agg = group.aggregateEval;
+
+  // Determine conversation title from first session
+  const firstSession = group.sessions[0]!.session;
+  const convTitle = firstSession.private_title || firstSession.title || firstSession.project || 'Conversation';
+
+  return (
+    <div className="rounded-lg border border-accent/20 bg-bg-surface-1/20 overflow-hidden">
+      {/* Conversation header */}
+      <button
+        className="w-full flex items-center gap-3 px-3 py-2 text-left hover:bg-bg-surface-1/40 transition-colors"
+        onClick={() => setExpanded(!expanded)}
+      >
+        <div
+          className="w-8 h-8 rounded-md flex items-center justify-center flex-shrink-0"
+          style={{ backgroundColor: `${color}10`, border: `1px solid ${color}20` }}
+        >
+          <MessageSquare className="w-4 h-4" style={{ color }} />
+        </div>
+
+        <div className="flex-1 min-w-0">
+          <div className="flex items-center gap-2">
+            <span className="text-sm font-bold truncate text-text-primary">
+              {convTitle}
+            </span>
+            <span className="text-[10px] font-bold text-accent/80 bg-accent/5 px-1.5 py-0.5 rounded border border-accent/10">
+              {group.sessions.length} prompts
+            </span>
+            {agg && (
+              <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded border ${
+                (agg.outcomes['completed'] ?? 0) === agg.session_count
+                  ? 'bg-success/10 text-success border-success/20'
+                  : (agg.outcomes['completed'] ?? 0) > 0
+                  ? 'bg-accent/10 text-accent border-accent/20'
+                  : 'bg-error/10 text-error border-error/20'
+              }`}>
+                {(agg.outcomes['completed'] ?? 0)}/{agg.session_count}
+              </span>
+            )}
+          </div>
+          <div className="flex items-center gap-3 text-xs text-text-muted font-medium mt-0.5">
+            <span className="font-mono">{formatDuration(group.totalDuration)}</span>
+            {group.totalMilestones > 0 && (
+              <span className="text-[10px] text-accent/70">{group.totalMilestones} milestone{group.totalMilestones !== 1 ? 's' : ''}</span>
+            )}
+            {agg && (
+              <span className="text-[10px] font-mono text-text-muted/60">
+                avg prompt: {agg.prompt_quality}/5
+              </span>
+            )}
+          </div>
+        </div>
+
+        <div className={`transition-transform duration-200 ${expanded ? 'rotate-180 text-accent' : 'text-text-muted'}`}>
+          <ChevronDown className="w-4 h-4" />
+        </div>
+      </button>
+
+      {/* Expanded: show individual sessions with a thread line */}
+      <AnimatePresence>
+        {expanded && (
+          <motion.div
+            initial={{ height: 0, opacity: 0 }}
+            animate={{ height: 'auto', opacity: 1 }}
+            exit={{ height: 0, opacity: 0 }}
+            transition={{ duration: 0.2 }}
+            className="overflow-hidden"
+          >
+            <div className="px-3 pb-2 relative">
+              {/* Thread connector line */}
+              <div
+                className="absolute left-[1.65rem] top-0 bottom-2 w-px"
+                style={{ backgroundColor: `${color}25` }}
+              />
+              <div className="space-y-1 pl-6">
+                {group.sessions.map((sg, i) => (
+                  <div key={sg.session.session_id} className="relative">
+                    {/* Dot on thread line */}
+                    <div
+                      className="absolute -left-[1.15rem] top-4 w-2 h-2 rounded-full border-2"
+                      style={{ backgroundColor: color, borderColor: `${color}40` }}
+                    />
+                    <SessionCard
+                      session={sg.session}
+                      milestones={sg.milestones}
+                      defaultExpanded={i === 0 && sg.milestones.length > 0}
+                    />
+                  </div>
+                ))}
+              </div>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
+  );
+}
 
 interface SessionListProps {
   sessions: SessionSeal[];
@@ -27,13 +156,13 @@ export function SessionList({ sessions, milestones, filters }: SessionListProps)
     return milestones.filter((m) => m.category === filters.category);
   }, [milestones, filters.category]);
 
-  // Group all sessions with attached milestones
-  const groups = useMemo(
-    () => groupSessionsWithMilestones(filtered, filteredMilestones),
-    [filtered, filteredMilestones],
-  );
+  // Group sessions with milestones, then group into conversations
+  const conversations = useMemo(() => {
+    const groups = groupSessionsWithMilestones(filtered, filteredMilestones);
+    return groupIntoConversations(groups);
+  }, [filtered, filteredMilestones]);
 
-  if (groups.length === 0) {
+  if (conversations.length === 0) {
     return (
       <div className="text-center text-text-muted py-8 text-sm mb-4">
         No sessions in this window
@@ -42,13 +171,12 @@ export function SessionList({ sessions, milestones, filters }: SessionListProps)
   }
 
   return (
-    <div className="space-y-1 mb-4">
-      {groups.map((g, i) => (
-        <SessionCard
-          key={g.session.session_id}
-          session={g.session}
-          milestones={g.milestones}
-          defaultExpanded={i === 0 && g.milestones.length > 0}
+    <div className="space-y-1.5 mb-4">
+      {conversations.map((conv, i) => (
+        <ConversationCard
+          key={conv.conversationId ?? conv.sessions[0]!.session.session_id}
+          group={conv}
+          defaultExpanded={i === 0}
         />
       ))}
     </div>

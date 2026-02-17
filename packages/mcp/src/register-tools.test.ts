@@ -60,6 +60,8 @@ interface RegisteredTool {
 function createMockSession() {
   return {
     sessionId: 'sess-1234-5678-abcd-efgh',
+    conversationId: 'conv-aaaa-bbbb-cccc-dddd',
+    conversationIndex: 0,
     clientName: 'claude-code',
     sessionTaskType: 'coding',
     heartbeatCount: 0,
@@ -217,6 +219,8 @@ describe('registerTools', () => {
         client: 'vscode',
         task_type: 'debugging',
         project: null,
+        conversation_id: 'conv-aaaa-bbbb-cccc-dddd',
+        conversation_index: 0,
         version: '1.0.0-test',
       });
     });

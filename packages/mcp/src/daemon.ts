@@ -220,6 +220,8 @@ function autoSealSession(active: ActiveSession): void {
   // Create and write seal
   const sealData = JSON.stringify({
     session_id: session.sessionId,
+    conversation_id: session.conversationId,
+    conversation_index: session.conversationIndex,
     client: session.clientName,
     task_type: session.sessionTaskType,
     languages: [],
@@ -258,6 +260,8 @@ function autoSealSession(active: ActiveSession): void {
   const chainStartHash = session.chainTipHash === 'GENESIS' ? 'GENESIS' : session.chainTipHash;
   const seal: SessionSeal = {
     session_id: session.sessionId,
+    conversation_id: session.conversationId,
+    conversation_index: session.conversationIndex,
     client: session.clientName,
     task_type: session.sessionTaskType,
     languages: [],

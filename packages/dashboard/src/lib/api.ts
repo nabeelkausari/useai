@@ -33,6 +33,8 @@ export interface SessionEvaluation {
 
 export interface SessionSeal {
   session_id: string;
+  conversation_id?: string;
+  conversation_index?: number;
   client: string;
   task_type: string;
   languages: string[];

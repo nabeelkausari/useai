@@ -133,6 +133,29 @@ export interface SessionGroup {
   milestones: Milestone[];
 }
 
+/** A conversation is a group of sessions sharing the same conversation_id */
+export interface ConversationGroup {
+  conversationId: string | null;
+  sessions: SessionGroup[];
+  /** Aggregate evaluation across all sessions in the conversation */
+  aggregateEval: AggregateEvaluation | null;
+  totalDuration: number;
+  totalMilestones: number;
+  startedAt: string;
+  endedAt: string;
+}
+
+export interface AggregateEvaluation {
+  prompt_quality: number;
+  context_provided: number;
+  independence_level: number;
+  scope_quality: number;
+  tools_leveraged: number;
+  total_iterations: number;
+  outcomes: Record<string, number>;
+  session_count: number;
+}
+
 /** Group ALL sessions with their milestones attached (empty array if none) */
 export function groupSessionsWithMilestones(
   sessions: SessionSeal[],
@@ -155,6 +178,102 @@ export function groupSessionsWithMilestones(
 
   // Sort by session start time, most recent first
   result.sort((a, b) => new Date(b.session.started_at).getTime() - new Date(a.session.started_at).getTime());
+
+  return result;
+}
+
+/** Compute aggregate evaluation from multiple sessions */
+function computeAggregateEval(sessions: SessionGroup[]): AggregateEvaluation | null {
+  const withEval = sessions.filter((s) => s.session.evaluation);
+  if (withEval.length === 0) return null;
+
+  let promptSum = 0, contextSum = 0, indepSum = 0, scopeSum = 0, toolsSum = 0, iterSum = 0;
+  const outcomes: Record<string, number> = {};
+
+  for (const s of withEval) {
+    const e = s.session.evaluation!;
+    promptSum += e.prompt_quality;
+    contextSum += e.context_provided;
+    indepSum += e.independence_level;
+    scopeSum += e.scope_quality;
+    toolsSum += e.tools_leveraged;
+    iterSum += e.iteration_count;
+    outcomes[e.task_outcome] = (outcomes[e.task_outcome] ?? 0) + 1;
+  }
+
+  const n = withEval.length;
+  return {
+    prompt_quality: Math.round((promptSum / n) * 10) / 10,
+    context_provided: Math.round((contextSum / n) * 10) / 10,
+    independence_level: Math.round((indepSum / n) * 10) / 10,
+    scope_quality: Math.round((scopeSum / n) * 10) / 10,
+    tools_leveraged: Math.round(toolsSum / n),
+    total_iterations: iterSum,
+    outcomes,
+    session_count: n,
+  };
+}
+
+/** Group sessions into conversations. Sessions without conversation_id are standalone. */
+export function groupIntoConversations(
+  sessionGroups: SessionGroup[],
+): ConversationGroup[] {
+  // Bucket by conversation_id
+  const convMap = new Map<string, SessionGroup[]>();
+  const standalone: SessionGroup[] = [];
+
+  for (const sg of sessionGroups) {
+    const convId = sg.session.conversation_id;
+    if (convId) {
+      const existing = convMap.get(convId);
+      if (existing) {
+        existing.push(sg);
+      } else {
+        convMap.set(convId, [sg]);
+      }
+    } else {
+      standalone.push(sg);
+    }
+  }
+
+  const result: ConversationGroup[] = [];
+
+  // Convert multi-session conversations
+  for (const [convId, sessions] of convMap) {
+    // Sort by conversation_index within group
+    sessions.sort((a, b) => (a.session.conversation_index ?? 0) - (b.session.conversation_index ?? 0));
+
+    const totalDuration = sessions.reduce((sum, s) => sum + s.session.duration_seconds, 0);
+    const totalMilestones = sessions.reduce((sum, s) => sum + s.milestones.length, 0);
+    const startedAt = sessions[0]!.session.started_at;
+    const endedAt = sessions[sessions.length - 1]!.session.ended_at;
+
+    result.push({
+      conversationId: convId,
+      sessions,
+      aggregateEval: computeAggregateEval(sessions),
+      totalDuration,
+      totalMilestones,
+      startedAt,
+      endedAt,
+    });
+  }
+
+  // Standalone sessions (no conversation_id) are each their own "conversation"
+  for (const sg of standalone) {
+    result.push({
+      conversationId: null,
+      sessions: [sg],
+      aggregateEval: sg.session.evaluation ? computeAggregateEval([sg]) : null,
+      totalDuration: sg.session.duration_seconds,
+      totalMilestones: sg.milestones.length,
+      startedAt: sg.session.started_at,
+      endedAt: sg.session.ended_at,
+    });
+  }
+
+  // Sort by most recent start time
+  result.sort((a, b) => new Date(b.startedAt).getTime() - new Date(a.startedAt).getTime());
 
   return result;
 }
