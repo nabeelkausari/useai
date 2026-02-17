@@ -7,6 +7,7 @@ export {
   findPidsByPort,
   killDaemon,
   ensureDaemon,
+  type EnsureDaemonOptions,
   type PidFileData,
 } from './ensure.js';
 export {
@@ -17,3 +18,4 @@ export {
   recoverAutostart,
   type Platform,
 } from './autostart.js';
+export { fetchLatestVersion } from './check-update.js';

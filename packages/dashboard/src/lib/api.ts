@@ -105,6 +105,18 @@ export function fetchConfig(): Promise<LocalConfig> {
   return get('/api/local/config');
 }
 
+// ── Update check ─────────────────────────────────────────────────────────────
+
+export interface UpdateInfo {
+  current: string;
+  latest: string;
+  update_available: boolean;
+}
+
+export function fetchUpdateCheck(): Promise<UpdateInfo> {
+  return get('/api/local/update-check');
+}
+
 // ── Health ────────────────────────────────────────────────────────────────────
 
 export interface HealthInfo {

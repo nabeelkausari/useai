@@ -1,6 +1,6 @@
 import { create } from 'zustand';
-import type { SessionSeal, Milestone, LocalConfig, HealthInfo } from './lib/api';
-import { fetchSessions, fetchMilestones, fetchConfig, fetchHealth, deleteSession as apiDeleteSession, deleteConversation as apiDeleteConversation, deleteMilestone as apiDeleteMilestone } from './lib/api';
+import type { SessionSeal, Milestone, LocalConfig, HealthInfo, UpdateInfo } from './lib/api';
+import { fetchSessions, fetchMilestones, fetchConfig, fetchHealth, fetchUpdateCheck, deleteSession as apiDeleteSession, deleteConversation as apiDeleteConversation, deleteMilestone as apiDeleteMilestone } from './lib/api';
 
 export type TimeScale = '15m' | '30m' | '1h' | '12h' | '24h' | '7d' | '30d';
 
@@ -28,6 +28,7 @@ export interface DashboardState {
   milestones: Milestone[];
   config: LocalConfig | null;
   health: HealthInfo | null;
+  updateInfo: UpdateInfo | null;
   loading: boolean;
   timeTravelTime: number | null; // null = live
   timeScale: TimeScale;
@@ -36,6 +37,7 @@ export interface DashboardState {
 
   loadAll: () => Promise<void>;
   loadHealth: () => Promise<void>;
+  loadUpdateCheck: () => Promise<void>;
   setTimeTravelTime: (t: number | null) => void;
   setTimeScale: (s: TimeScale) => void;
   setFilter: (key: keyof Filters, value: string) => void;
@@ -50,6 +52,7 @@ export const useDashboardStore = create<DashboardState>((set, get) => ({
   milestones: [],
   config: null,
   health: null,
+  updateInfo: null,
   loading: true,
   timeTravelTime: null,
   timeScale: (() => {
@@ -85,6 +88,13 @@ export const useDashboardStore = create<DashboardState>((set, get) => ({
     try {
       const health = await fetchHealth();
       set({ health });
+    } catch { /* ignore */ }
+  },
+
+  loadUpdateCheck: async () => {
+    try {
+      const updateInfo = await fetchUpdateCheck();
+      set({ updateInfo });
     } catch { /* ignore */ }
   },
 

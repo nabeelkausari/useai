@@ -51,6 +51,7 @@ function buildPlist(npxPath: string, nodePath: string): string {
   <array>
     <string>${npxPath}</string>
     <string>-y</string>
+    <string>--prefer-online</string>
     <string>@devness/useai@latest</string>
     <string>daemon</string>
     <string>--port</string>
@@ -123,7 +124,7 @@ StartLimitIntervalSec=60
 
 [Service]
 Type=simple
-ExecStart=${npxPath} -y @devness/useai@latest daemon --port ${DAEMON_PORT}
+ExecStart=${npxPath} -y --prefer-online @devness/useai@latest daemon --port ${DAEMON_PORT}
 Restart=on-failure
 RestartSec=10
 Environment=PATH=${nodePath}
@@ -160,7 +161,7 @@ function isLinuxInstalled(): boolean {
 
 function buildVbsScript(npxPath: string): string {
   return `Set WshShell = CreateObject("WScript.Shell")
-WshShell.Run """${npxPath}"" -y @devness/useai@latest daemon --port ${DAEMON_PORT}", 0, False
+WshShell.Run """${npxPath}"" -y --prefer-online @devness/useai@latest daemon --port ${DAEMON_PORT}", 0, False
 `;
 }
 

@@ -116,7 +116,12 @@ export async function killDaemon(): Promise<void> {
  * 4. If no daemon → spawn a new one.
  * 5. Poll /health every 300ms for up to 8s.
  */
-export async function ensureDaemon(): Promise<boolean> {
+export interface EnsureDaemonOptions {
+  /** Pass true to add --prefer-online to npx, forcing a fresh registry check. */
+  preferOnline?: boolean;
+}
+
+export async function ensureDaemon(options?: EnsureDaemonOptions): Promise<boolean> {
   // 1. Quick health check with version validation
   const health = await fetchDaemonHealth();
   if (health && health.version === VERSION) return true;
@@ -144,7 +149,14 @@ export async function ensureDaemon(): Promise<boolean> {
     npxPath = 'npx'; // fallback to PATH lookup
   }
 
-  const child = spawn(npxPath, ['-y', '@devness/useai@latest', 'daemon', '--port', String(DAEMON_PORT)], {
+  // Always use --prefer-online so the daemon auto-updates on every spawn.
+  // Can be explicitly disabled with preferOnline: false if needed.
+  const usePreferOnline = options?.preferOnline !== false;
+  const npxArgs = ['-y'];
+  if (usePreferOnline) npxArgs.push('--prefer-online');
+  npxArgs.push('@devness/useai@latest', 'daemon', '--port', String(DAEMON_PORT));
+
+  const child = spawn(npxPath, npxArgs, {
     detached: true,
     stdio: 'ignore',
   });

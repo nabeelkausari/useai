@@ -38,6 +38,7 @@ async function daemonInstallFlow(tools: AiTool[], explicit: boolean): Promise<vo
   let useDaemon = true;
   if (daemonOk) {
     console.log(chalk.green(`  \u2713 Daemon running on port ${DAEMON_PORT}`));
+    console.log(chalk.dim(`    Dashboard: http://127.0.0.1:${DAEMON_PORT}/dashboard`));
   } else {
     useDaemon = false;
     console.log(chalk.red(`  \u2717 Could not start daemon \u2014 falling back to stdio config`));
@@ -93,7 +94,11 @@ async function daemonInstallFlow(tools: AiTool[], explicit: boolean): Promise<vo
   }
 
   const mode = useDaemon ? 'daemon mode' : 'stdio mode';
-  console.log(`\n  Done! UseAI configured in ${chalk.bold(String(configuredCount))} tool${configuredCount === 1 ? '' : 's'} (${mode}).\n`);
+  console.log(`\n  Done! UseAI configured in ${chalk.bold(String(configuredCount))} tool${configuredCount === 1 ? '' : 's'} (${mode}).`);
+  if (useDaemon) {
+    console.log(`    Dashboard \u2192 ${chalk.cyan(`http://127.0.0.1:${DAEMON_PORT}/dashboard`)}`);
+  }
+  console.log();
 }
 
 // ── Full remove flow (tools + daemon + autostart + hooks) ───────────────────

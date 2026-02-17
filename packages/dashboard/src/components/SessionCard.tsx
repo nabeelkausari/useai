@@ -4,6 +4,7 @@ import { motion, AnimatePresence } from 'motion/react';
 import type { SessionSeal, Milestone, SessionEvaluation } from '../lib/api';
 import { TOOL_COLORS, TOOL_INITIALS, TOOL_ICONS, CATEGORY_COLORS, TOOL_DISPLAY_NAMES, resolveClient } from '../lib/constants';
 import { DeleteButton } from './DeleteButton';
+import { HighlightText } from './HighlightText';
 
 function formatTimeRange(startIso: string, endIso: string): string {
   const fmt = (iso: string) => {
@@ -130,11 +131,13 @@ interface SessionCardProps {
   externalShowPublic?: boolean;
   hideClientAvatar?: boolean;
   hideProject?: boolean;
+  showFullDate?: boolean;
+  highlightWords?: string[];
   onDeleteSession?: (sessionId: string) => void;
   onDeleteMilestone?: (milestoneId: string) => void;
 }
 
-export function SessionCard({ session, milestones, defaultExpanded = false, externalShowPublic, hideClientAvatar = false, hideProject = false, onDeleteSession, onDeleteMilestone }: SessionCardProps) {
+export function SessionCard({ session, milestones, defaultExpanded = false, externalShowPublic, hideClientAvatar = false, hideProject = false, showFullDate = false, highlightWords, onDeleteSession, onDeleteMilestone }: SessionCardProps) {
   const [expanded, setExpanded] = useState(defaultExpanded);
   const [internalShowPublic, setInternalShowPublic] = useState(false);
   const showPublic = externalShowPublic ?? internalShowPublic;
@@ -218,7 +221,7 @@ export function SessionCard({ session, milestones, defaultExpanded = false, exte
                       <Lock className="w-3 h-3 text-accent/60 flex-shrink-0" />
                     )}
                     <span className="text-sm font-bold truncate text-text-primary tracking-tight">
-                      {showPublic ? publicTitle : privateTitle}
+                      <HighlightText text={showPublic ? publicTitle : privateTitle} words={highlightWords} />
                     </span>
                   </motion.div>
                 </AnimatePresence>
@@ -245,6 +248,7 @@ export function SessionCard({ session, milestones, defaultExpanded = false, exte
               })()}
 
               <span className="opacity-50 font-mono tracking-tight">
+                {showFullDate && `${new Date(session.started_at).toLocaleDateString([], { month: 'short', day: 'numeric' })} · `}
                 {formatTimeRange(session.started_at, session.ended_at).split(' — ')[0]}
               </span>
 
@@ -336,7 +340,7 @@ export function SessionCard({ session, milestones, defaultExpanded = false, exte
                       <div className="flex-1 min-w-0">
                         <div className="flex items-center gap-2">
                           <span className="text-xs font-medium text-text-secondary group-hover:text-text-primary truncate">
-                            {displayTitle}
+                            <HighlightText text={displayTitle} words={highlightWords} />
                           </span>
                           <CategoryBadge category={m.category} />
                         </div>

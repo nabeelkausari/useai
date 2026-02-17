@@ -9,6 +9,7 @@ import { SummaryChips } from './components/SummaryChips';
 import { TaskTypeBreakdown } from './components/TaskTypeBreakdown';
 import { FilterChips } from './components/FilterChips';
 import { SessionList } from './components/SessionList';
+import { SearchOverlay } from './components/SearchOverlay';
 import { ActivityStrip } from './components/ActivityStrip';
 import { SyncFooter } from './components/SyncFooter';
 import { TimeTravelPanel } from './components/TimeTravel/TimeTravelPanel';
@@ -107,6 +108,7 @@ export function App() {
     milestones,
     config,
     health,
+    updateInfo,
     loading,
     timeTravelTime,
     timeScale,
@@ -114,6 +116,7 @@ export function App() {
     activeTab,
     loadAll,
     loadHealth,
+    loadUpdateCheck,
     setTimeTravelTime,
     setTimeScale,
     setFilter,
@@ -127,7 +130,8 @@ export function App() {
   useEffect(() => {
     loadAll();
     loadHealth();
-  }, [loadAll, loadHealth]);
+    loadUpdateCheck();
+  }, [loadAll, loadHealth, loadUpdateCheck]);
 
   // Auto-refresh every 30s when live; health polling every 30s always
   useEffect(() => {
@@ -142,6 +146,19 @@ export function App() {
 
   const [selectedStatCard, setSelectedStatCard] = useState<StatCardType>(null);
   const [globalShowPublic, setGlobalShowPublic] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
+
+  // Cmd+K / Ctrl+K to open search
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key === 'k') {
+        e.preventDefault();
+        setSearchOpen(v => !v);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, []);
 
   const isLive = timeTravelTime === null;
 
@@ -196,7 +213,8 @@ export function App() {
   return (
     <div className="min-h-screen bg-bg-base selection:bg-accent/30 selection:text-text-primary">
       <div className="max-w-[1000px] mx-auto px-6 pb-6">
-        <Header health={health} timeContextLabel={timeContextLabel} activeTab={activeTab} onTabChange={setActiveTab} />
+        <Header health={health} updateInfo={updateInfo} timeContextLabel={timeContextLabel} activeTab={activeTab} onTabChange={setActiveTab} onSearchOpen={() => setSearchOpen(true)} />
+        <SearchOverlay open={searchOpen} onClose={() => setSearchOpen(false)} />
 
         <div className="space-y-1">
           {/* Persistent top section */}

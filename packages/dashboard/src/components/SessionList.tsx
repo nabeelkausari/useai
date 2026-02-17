@@ -8,6 +8,7 @@ import type { ConversationGroup } from '../lib/stats';
 import { SessionCard } from './SessionCard';
 import { DeleteButton } from './DeleteButton';
 import { TOOL_COLORS, TOOL_INITIALS, TOOL_ICONS, TOOL_DISPLAY_NAMES, resolveClient } from '../lib/constants';
+import { HighlightText } from './HighlightText';
 
 function formatDuration(seconds: number): string {
   if (seconds < 60) return `${seconds}s`;
@@ -33,7 +34,7 @@ function ScoreBar({ score }: { score: number }) {
   );
 }
 
-function ConversationCard({ group, defaultExpanded, globalShowPublic, onDeleteSession, onDeleteMilestone, onDeleteConversation }: { group: ConversationGroup; defaultExpanded: boolean; globalShowPublic?: boolean; onDeleteSession?: (id: string) => void; onDeleteMilestone?: (id: string) => void; onDeleteConversation?: (id: string) => void }) {
+function ConversationCard({ group, defaultExpanded, globalShowPublic, showFullDate, highlightWords, onDeleteSession, onDeleteMilestone, onDeleteConversation }: { group: ConversationGroup; defaultExpanded: boolean; globalShowPublic?: boolean; showFullDate?: boolean; highlightWords?: string[]; onDeleteSession?: (id: string) => void; onDeleteMilestone?: (id: string) => void; onDeleteConversation?: (id: string) => void }) {
   const [expanded, setExpanded] = useState(defaultExpanded);
   const [localShowPublic, setLocalShowPublic] = useState(false);
   const showPublic = globalShowPublic || localShowPublic;
@@ -48,6 +49,8 @@ function ConversationCard({ group, defaultExpanded, globalShowPublic, onDeleteSe
         milestones={sg.milestones}
         defaultExpanded={defaultExpanded && sg.milestones.length > 0}
         externalShowPublic={globalShowPublic || undefined}
+        showFullDate={showFullDate}
+        highlightWords={highlightWords}
         onDeleteSession={onDeleteSession}
         onDeleteMilestone={onDeleteMilestone}
       />
@@ -126,7 +129,7 @@ function ConversationCard({ group, defaultExpanded, globalShowPublic, onDeleteSe
                       <Lock className="w-3 h-3 text-accent/60 flex-shrink-0" />
                     )}
                     <span className="text-sm font-bold truncate text-text-primary tracking-tight">
-                      {showPublic ? publicConvTitle : privateConvTitle}
+                      <HighlightText text={showPublic ? publicConvTitle : privateConvTitle} words={highlightWords} />
                     </span>
                   </motion.div>
                 </AnimatePresence>
@@ -145,6 +148,7 @@ function ConversationCard({ group, defaultExpanded, globalShowPublic, onDeleteSe
               </span>
 
               <span className="opacity-50 font-mono tracking-tight">
+                {showFullDate && `${new Date(group.startedAt).toLocaleDateString([], { month: 'short', day: 'numeric' })} · `}
                 {formatTime(group.startedAt)}
               </span>
 
@@ -226,6 +230,8 @@ function ConversationCard({ group, defaultExpanded, globalShowPublic, onDeleteSe
                       externalShowPublic={showPublic || undefined}
                       hideClientAvatar
                       hideProject
+                      showFullDate={showFullDate}
+                      highlightWords={highlightWords}
                       onDeleteSession={onDeleteSession}
                       onDeleteMilestone={onDeleteMilestone}
                     />
@@ -245,12 +251,14 @@ interface SessionListProps {
   milestones: Milestone[];
   filters: Filters;
   globalShowPublic?: boolean;
+  showFullDate?: boolean;
+  highlightWords?: string[];
   onDeleteSession?: (sessionId: string) => void;
   onDeleteConversation?: (conversationId: string) => void;
   onDeleteMilestone?: (milestoneId: string) => void;
 }
 
-export function SessionList({ sessions, milestones, filters, globalShowPublic, onDeleteSession, onDeleteConversation, onDeleteMilestone }: SessionListProps) {
+export function SessionList({ sessions, milestones, filters, globalShowPublic, showFullDate, highlightWords, onDeleteSession, onDeleteConversation, onDeleteMilestone }: SessionListProps) {
   // Filter sessions by client, language, project
   const filtered = useMemo(() => {
     return sessions.filter((s) => {
@@ -289,6 +297,8 @@ export function SessionList({ sessions, milestones, filters, globalShowPublic, o
           group={conv}
           defaultExpanded={false}
           globalShowPublic={globalShowPublic}
+          showFullDate={showFullDate}
+          highlightWords={highlightWords}
           onDeleteSession={onDeleteSession}
           onDeleteMilestone={onDeleteMilestone}
           onDeleteConversation={onDeleteConversation}

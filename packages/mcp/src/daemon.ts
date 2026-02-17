@@ -27,6 +27,7 @@ import {
   fetchDaemonHealth,
   findPidsByPort,
   killDaemon,
+  fetchLatestVersion,
 } from '@useai/shared';
 import type { SessionSeal, SessionEvaluation, ChainRecord, Keystore, Milestone, LocalConfig } from '@useai/shared';
 import { SessionState } from './session-state.js';
@@ -433,6 +434,39 @@ function handleHealth(res: ServerResponse): void {
   res.end(body);
 }
 
+// ── Update check (cached) ───────────────────────────────────────────────────────
+
+interface UpdateCheckCache {
+  latest: string;
+  checkedAt: number;
+}
+
+let updateCheckCache: UpdateCheckCache | null = null;
+const UPDATE_CHECK_TTL_MS = 60 * 60 * 1000; // 1 hour
+
+async function handleUpdateCheck(res: ServerResponse): Promise<void> {
+  const now = Date.now();
+
+  if (!updateCheckCache || now - updateCheckCache.checkedAt > UPDATE_CHECK_TTL_MS) {
+    const latest = await fetchLatestVersion();
+    if (latest) {
+      updateCheckCache = { latest, checkedAt: now };
+    }
+  }
+
+  const latest = updateCheckCache?.latest ?? VERSION;
+  const body = JSON.stringify({
+    current: VERSION,
+    latest,
+    update_available: latest !== VERSION,
+  });
+  res.writeHead(200, {
+    'Content-Type': 'application/json',
+    'Access-Control-Allow-Origin': '*',
+  });
+  res.end(body);
+}
+
 // ── JSON body parser ───────────────────────────────────────────────────────────
 
 function parseBody(req: IncomingMessage): Promise<unknown> {
@@ -783,6 +817,7 @@ export async function startDaemon(port?: number): Promise<void> {
       if (url.pathname === '/api/local/sessions') { handleLocalSessions(req, res); return; }
       if (url.pathname === '/api/local/milestones') { handleLocalMilestones(req, res); return; }
       if (url.pathname === '/api/local/config') { handleLocalConfig(req, res); return; }
+      if (url.pathname === '/api/local/update-check') { await handleUpdateCheck(res); return; }
     }
     if (url.pathname === '/api/local/sync' && req.method === 'POST') {
       await handleLocalSync(req, res);

@@ -11,6 +11,7 @@ import { mcpCommand } from './commands/setup.js';
 import { daemonCommand } from './commands/daemon.js';
 import { serveCommand } from './commands/serve.js';
 import { loginCommand, logoutCommand } from './commands/login.js';
+import { updateCommand } from './commands/update.js';
 
 const program = new Command();
 
@@ -30,5 +31,6 @@ program.addCommand(daemonCommand);
 program.addCommand(serveCommand);
 program.addCommand(loginCommand);
 program.addCommand(logoutCommand);
+program.addCommand(updateCommand);
 
 program.parse();
