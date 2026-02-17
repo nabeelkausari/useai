@@ -207,6 +207,7 @@ export function App() {
             onScaleChange={setTimeScale}
             sessions={sessions}
             milestones={milestones}
+            showPublic={globalShowPublic}
           />
 
           <StatsBar
@@ -273,7 +274,7 @@ export function App() {
                 highlightDate={highlightDate}
               />
 
-              <RecentMilestones milestones={filteredMilestones} />
+              <RecentMilestones milestones={filteredMilestones} showPublic={globalShowPublic} />
 
               <SummaryChips stats={stats} />
             </div>

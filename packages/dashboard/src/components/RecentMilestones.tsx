@@ -28,9 +28,10 @@ function relativeTime(iso: string): string {
 
 interface RecentMilestonesProps {
   milestones: Milestone[];
+  showPublic?: boolean;
 }
 
-export function RecentMilestones({ milestones }: RecentMilestonesProps) {
+export function RecentMilestones({ milestones, showPublic = false }: RecentMilestonesProps) {
   const recent = [...milestones]
     .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())
     .slice(0, 8);
@@ -64,7 +65,7 @@ export function RecentMilestones({ milestones }: RecentMilestonesProps) {
             const badgeCls = BADGE_CLASSES[m.category] ?? 'bg-bg-surface-2 text-text-secondary border-border';
             const initials = TOOL_INITIALS[m.client] ?? m.client.slice(0, 2).toUpperCase();
             const toolColor = TOOL_COLORS[m.client] ?? '#91919a';
-            const displayTitle = m.private_title || m.title;
+            const displayTitle = showPublic ? m.title : (m.private_title || m.title);
             const isComplex = m.complexity === 'complex';
 
             return (

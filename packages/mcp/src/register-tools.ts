@@ -87,14 +87,19 @@ export function registerTools(server: McpServer, session: SessionState, opts?: R
         .string()
         .optional()
         .describe('Detailed session title for private records. Can include project names and specifics. Example: "Fix JWT refresh in UseAI login flow"'),
+      project: z
+        .string()
+        .optional()
+        .describe('Project name for this session. Typically the root directory name of the codebase being worked on. Example: "goodpass", "useai"'),
     },
-    async ({ task_type, title, private_title }) => {
+    async ({ task_type, title, private_title, project }) => {
       // Seal the previous session before resetting (prevents orphaned sessions)
       if (session.sessionRecordCount > 0 && opts?.sealBeforeReset) {
         opts.sealBeforeReset();
       }
       session.reset();
       resolveClient(server, session);
+      if (project) session.setProject(project);
       session.setTaskType(task_type ?? 'coding');
       session.setTitle(title ?? null);
       session.setPrivateTitle(private_title ?? null);

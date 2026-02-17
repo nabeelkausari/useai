@@ -12,6 +12,7 @@ interface TimeTravelPanelProps {
   onScaleChange: (scale: TimeScale) => void;
   sessions?: SessionSeal[];
   milestones?: Milestone[];
+  showPublic?: boolean;
 }
 
 function parseTimeInput(input: string, referenceTimestamp: number): number | null {
@@ -59,6 +60,7 @@ export function TimeTravelPanel({
   scale,
   onScaleChange,
   sessions,
+  showPublic = false,
 }: TimeTravelPanelProps) {
   const isLive = value === null;
 
@@ -333,6 +335,7 @@ export function TimeTravelPanel({
         scale={scale}
         sessions={sessions}
         milestones={undefined}
+        showPublic={showPublic}
       />
     </div>
   );

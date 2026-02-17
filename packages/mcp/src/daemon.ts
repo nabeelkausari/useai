@@ -1,6 +1,6 @@
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { createHash, randomUUID, type KeyObject } from 'node:crypto';
-import { existsSync, readdirSync, readFileSync, appendFileSync, renameSync, writeFileSync, unlinkSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, appendFileSync, renameSync, writeFileSync, unlinkSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
@@ -194,6 +194,12 @@ function sealOrphanedSessions(): void {
   if (!existsSync(ACTIVE_DIR)) return;
 
   const activeIds = getActiveUseaiSessionIds();
+
+  // Sessions with MCP mapping entries may still receive a useai_end call
+  // from a client that hasn't noticed the daemon restart yet — skip them.
+  const mcpMap = readMcpMap();
+  const mappedUseaiIds = new Set(Object.values(mcpMap));
+
   let sealed = 0;
 
   try {
@@ -201,6 +207,16 @@ function sealOrphanedSessions(): void {
     for (const file of files) {
       const sessionId = file.replace('.jsonl', '');
       if (activeIds.has(sessionId)) continue;
+      if (mappedUseaiIds.has(sessionId)) {
+        // Recoverable — skip unless the chain file is stale (>30 min since last write).
+        // This prevents mapped sessions from lingering forever if the client never calls useai_end.
+        try {
+          const mtime = statSync(join(ACTIVE_DIR, file)).mtimeMs;
+          if (Date.now() - mtime < IDLE_TIMEOUT_MS) continue;
+        } catch {
+          continue; // Can't stat — skip to be safe
+        }
+      }
       sealOrphanFile(sessionId);
       sealed++;
     }
@@ -949,9 +965,19 @@ export async function startDaemon(port?: number): Promise<void> {
 
   // Graceful shutdown — register BEFORE listen so SIGTERM works during retry waits
   const shutdown = async (signal: string) => {
-    // Seal all active sessions
-    for (const [sid] of sessions) {
-      await cleanupSession(sid);
+    // Seal active sessions — but skip those with MCP mappings (recoverable by useai_end)
+    for (const [sid, active] of sessions) {
+      if (active.session.mcpSessionId && active.session.sessionRecordCount > 0) {
+        // This session has an MCP mapping — leave the chain file in active/
+        // so the client can recover it via useai_end after restart.
+        // Delete from map BEFORE closing transport to prevent the onclose
+        // callback from auto-sealing the session.
+        clearTimeout(active.idleTimer);
+        sessions.delete(sid);
+        try { await active.transport.close(); } catch { /* ignore */ }
+      } else {
+        await cleanupSession(sid);
+      }
     }
 
     // Remove PID file

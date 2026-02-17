@@ -4,23 +4,31 @@
  * Persists the relationship between MCP transport session IDs and UseAI
  * session IDs so that after a daemon restart, stale `useai_end` calls
  * can be recovered and the session properly sealed with milestones/evaluation.
+ *
+ * NOTE: The file path is computed via a getter function, not a module-level
+ * const, because tsup's `splitting: false` mode hoists function declarations
+ * out of the __esm initializer while keeping variable assignments inside it.
+ * A module-level `const` would be `undefined` when functions are called before
+ * the module initializer runs (e.g. during `sealOrphanedSessions` at startup).
  */
 import { join } from 'node:path';
 import { DATA_DIR, readJson, writeJson } from '@useai/shared';
 
-const MCP_MAP_FILE = join(DATA_DIR, 'mcp-map.json');
-
 type McpMap = Record<string, string>; // mcpSessionId → useaiSessionId
 
+function mcpMapPath(): string {
+  return join(DATA_DIR, 'mcp-map.json');
+}
+
 export function readMcpMap(): McpMap {
-  return readJson<McpMap>(MCP_MAP_FILE, {});
+  return readJson<McpMap>(mcpMapPath(), {});
 }
 
 export function writeMcpMapping(mcpSessionId: string | null, useaiSessionId: string): void {
   if (!mcpSessionId) return;
   const map = readMcpMap();
   map[mcpSessionId] = useaiSessionId;
-  writeJson(MCP_MAP_FILE, map);
+  writeJson(mcpMapPath(), map);
 }
 
 export function removeMcpMapping(mcpSessionId: string | null): void {
@@ -28,7 +36,7 @@ export function removeMcpMapping(mcpSessionId: string | null): void {
   const map = readMcpMap();
   if (mcpSessionId in map) {
     delete map[mcpSessionId];
-    writeJson(MCP_MAP_FILE, map);
+    writeJson(mcpMapPath(), map);
   }
 }
 
@@ -42,5 +50,5 @@ export function removeMcpMappingByUseaiId(useaiSessionId: string): void {
       changed = true;
     }
   }
-  if (changed) writeJson(MCP_MAP_FILE, map);
+  if (changed) writeJson(mcpMapPath(), map);
 }

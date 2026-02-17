@@ -80,6 +80,10 @@ export class SessionState {
     this.project = basename(process.cwd());
   }
 
+  setProject(project: string): void {
+    this.project = project;
+  }
+
   setClient(name: string): void {
     this.clientName = name;
   }

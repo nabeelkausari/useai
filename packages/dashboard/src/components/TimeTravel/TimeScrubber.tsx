@@ -10,6 +10,7 @@ interface TimeScrubberProps {
   scale: TimeScale;
   sessions?: SessionSeal[];
   milestones?: Milestone[];
+  showPublic?: boolean;
 }
 
 const SCALE_CONFIG: Record<
@@ -80,6 +81,7 @@ export function TimeScrubber({
   scale,
   sessions = [],
   milestones = [],
+  showPublic = false,
 }: TimeScrubberProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
@@ -364,9 +366,9 @@ export function TimeScrubber({
           >
             <div className="mb-3 bg-bg-surface-3/95 backdrop-blur-md text-text-primary rounded-xl shadow-2xl px-3 py-2.5 text-[11px] min-w-[180px] max-w-[280px] border border-border/50 animate-in fade-in zoom-in-95 duration-200">
               {tooltip.type === 'session' ? (
-                <SessionTooltip session={tooltip.data as SessionSeal} />
+                <SessionTooltip session={tooltip.data as SessionSeal} showPublic={showPublic} />
               ) : (
-                <MilestoneTooltip milestone={tooltip.data as Milestone} />
+                <MilestoneTooltip milestone={tooltip.data as Milestone} showPublic={showPublic} />
               )}
               <div className="absolute -bottom-1.5 left-1/2 -translate-x-1/2 w-3 h-3 bg-bg-surface-3/95 border-r border-b border-border/50 rotate-45" />
             </div>
@@ -377,9 +379,11 @@ export function TimeScrubber({
   );
 }
 
-function SessionTooltip({ session }: { session: SessionSeal }) {
+function SessionTooltip({ session, showPublic }: { session: SessionSeal; showPublic: boolean }) {
   const name = TOOL_DISPLAY_NAMES[session.client] ?? session.client;
-  const displayTitle = session.private_title || session.title || session.project || `${name} Session`;
+  const displayTitle = showPublic
+    ? (session.title || session.project || `${name} Session`)
+    : (session.private_title || session.title || session.project || `${name} Session`);
 
   return (
     <div className="flex flex-col gap-1">
@@ -394,8 +398,8 @@ function SessionTooltip({ session }: { session: SessionSeal }) {
   );
 }
 
-function MilestoneTooltip({ milestone }: { milestone: Milestone }) {
-  const title = milestone.private_title ?? milestone.title;
+function MilestoneTooltip({ milestone, showPublic }: { milestone: Milestone; showPublic: boolean }) {
+  const title = showPublic ? milestone.title : (milestone.private_title ?? milestone.title);
   return (
     <div className="flex flex-col gap-1">
       <div className="flex items-center justify-between">
@@ -410,7 +414,7 @@ function MilestoneTooltip({ milestone }: { milestone: Milestone }) {
       </div>
       <div className="h-px bg-border/50 my-0.5" />
       <div className="font-bold text-xs break-words text-text-primary">{title}</div>
-      {milestone.private_title && (
+      {!showPublic && milestone.private_title && (
         <div className="text-[10px] text-text-muted italic opacity-70">Public: {milestone.title}</div>
       )}
     </div>
