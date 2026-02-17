@@ -8,7 +8,7 @@ interface HeaderProps {
 
 export function Header({ health, timeContextLabel }: HeaderProps) {
   return (
-    <div className="flex items-center justify-between mb-8">
+    <div className="flex items-center justify-between mb-4">
       <div className="flex items-center gap-2">
         <div className="w-8 h-8 rounded-lg bg-accent flex items-center justify-center shadow-[0_0_15px_rgba(99,102,241,0.4)]">
           <span className="font-mono text-white font-bold text-lg">U</span>

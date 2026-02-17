@@ -93,6 +93,9 @@ function sealOrphanFile(sessionId: string): void {
     const client = (startData['client'] as string) ?? 'unknown';
     const taskType = (startData['task_type'] as string) ?? 'coding';
     const startTime = firstRecord.timestamp;
+    const orphanTitle = (startData['title'] as string) ?? undefined;
+    const orphanPrivateTitle = (startData['private_title'] as string) ?? undefined;
+    const orphanProject = (startData['project'] as string) ?? undefined;
 
     // Count heartbeats
     let heartbeatCount = 0;
@@ -146,33 +149,31 @@ function sealOrphanFile(sessionId: string): void {
     // Move to sealed/
     try { renameSync(filePath, join(SEALED_DIR, `${sessionId}.jsonl`)); } catch { /* ignore */ }
 
-    // Append seal to sessions index (skip if already present — prevents duplicates)
-    if (!isSessionInIndex(sessionId)) {
-      // Also extract conversation_id from chain data if available
-      const convId = (startData['conversation_id'] as string) ?? undefined;
-      const convIdx = (startData['conversation_index'] as number) ?? undefined;
+    // Upsert seal into sessions index (replace if existing entry is less rich)
+    const convId = (startData['conversation_id'] as string) ?? undefined;
+    const convIdx = (startData['conversation_index'] as number) ?? undefined;
 
-      const seal: SessionSeal = {
-        session_id: sessionId,
-        conversation_id: convId,
-        conversation_index: convIdx,
-        client,
-        task_type: taskType,
-        languages: [],
-        files_touched: 0,
-        started_at: startTime,
-        ended_at: now,
-        duration_seconds: duration,
-        heartbeat_count: heartbeatCount,
-        record_count: lines.length + 2,
-        chain_start_hash: firstRecord.prev_hash,
-        chain_end_hash: endRecord.hash,
-        seal_signature: sealSignature,
-      };
-      const allSessions = readJson<SessionSeal[]>(SESSIONS_FILE, []);
-      allSessions.push(seal);
-      writeJson(SESSIONS_FILE, allSessions);
-    }
+    const seal: SessionSeal = {
+      session_id: sessionId,
+      conversation_id: convId,
+      conversation_index: convIdx,
+      client,
+      task_type: taskType,
+      languages: [],
+      files_touched: 0,
+      project: orphanProject,
+      title: orphanTitle,
+      private_title: orphanPrivateTitle,
+      started_at: startTime,
+      ended_at: now,
+      duration_seconds: duration,
+      heartbeat_count: heartbeatCount,
+      record_count: lines.length + 2,
+      chain_start_hash: firstRecord.prev_hash,
+      chain_end_hash: endRecord.hash,
+      seal_signature: sealSignature,
+    };
+    upsertSessionSeal(seal);
   } catch { /* skip individual file errors */ }
 }
 
@@ -204,12 +205,6 @@ function sealOrphanedSessions(): void {
 function isSessionAlreadySealed(session: SessionState): boolean {
   const activePath = join(ACTIVE_DIR, `${session.sessionId}.jsonl`);
   return !existsSync(activePath);
-}
-
-/** Check whether a session_id already has an entry in sessions.json. Prevents duplicates. */
-function isSessionInIndex(sessionId: string): boolean {
-  const allSessions = readJson<SessionSeal[]>(SESSIONS_FILE, []);
-  return allSessions.some((s) => s.session_id === sessionId);
 }
 
 /** Score a session seal by data richness — higher = more complete. */
@@ -245,6 +240,21 @@ function deduplicateSessionsIndex(): void {
   }
 }
 
+/** Upsert a session seal into sessions.json, keeping the richer entry on conflict. */
+function upsertSessionSeal(seal: SessionSeal): void {
+  const allSessions = readJson<SessionSeal[]>(SESSIONS_FILE, []);
+  const existingIdx = allSessions.findIndex(s => s.session_id === seal.session_id);
+  if (existingIdx >= 0) {
+    if (sealRichness(seal) >= sealRichness(allSessions[existingIdx]!)) {
+      allSessions[existingIdx] = seal;
+    }
+    // else: existing entry is richer, keep it
+  } else {
+    allSessions.push(seal);
+  }
+  writeJson(SESSIONS_FILE, allSessions);
+}
+
 function autoSealSession(active: ActiveSession): void {
   const { session } = active;
 
@@ -273,6 +283,9 @@ function autoSealSession(active: ActiveSession): void {
     task_type: session.sessionTaskType,
     languages: [],
     files_touched: 0,
+    project: session.project ?? undefined,
+    title: session.sessionTitle ?? undefined,
+    private_title: session.sessionPrivateTitle ?? undefined,
     started_at: new Date(session.sessionStartTime).toISOString(),
     ended_at: now,
     duration_seconds: duration,
@@ -303,31 +316,29 @@ function autoSealSession(active: ActiveSession): void {
     // If rename fails, file stays in active/
   }
 
-  // Append seal to sessions index (skip if already present — prevents duplicates)
-  if (!isSessionInIndex(session.sessionId)) {
-    const chainStartHash = session.chainTipHash === 'GENESIS' ? 'GENESIS' : session.chainTipHash;
-    const seal: SessionSeal = {
-      session_id: session.sessionId,
-      conversation_id: session.conversationId,
-      conversation_index: session.conversationIndex,
-      client: session.clientName,
-      task_type: session.sessionTaskType,
-      languages: [],
-      files_touched: 0,
-      started_at: new Date(session.sessionStartTime).toISOString(),
-      ended_at: now,
-      duration_seconds: duration,
-      heartbeat_count: session.heartbeatCount,
-      record_count: session.sessionRecordCount,
-      chain_start_hash: chainStartHash,
-      chain_end_hash: endRecord.hash,
-      seal_signature: sealSignature,
-    };
-
-    const allSessions = readJson<SessionSeal[]>(SESSIONS_FILE, []);
-    allSessions.push(seal);
-    writeJson(SESSIONS_FILE, allSessions);
-  }
+  // Upsert seal into sessions index
+  const chainStartHash = session.chainTipHash === 'GENESIS' ? 'GENESIS' : session.chainTipHash;
+  const seal: SessionSeal = {
+    session_id: session.sessionId,
+    conversation_id: session.conversationId,
+    conversation_index: session.conversationIndex,
+    client: session.clientName,
+    task_type: session.sessionTaskType,
+    languages: [],
+    files_touched: 0,
+    project: session.project ?? undefined,
+    title: session.sessionTitle ?? undefined,
+    private_title: session.sessionPrivateTitle ?? undefined,
+    started_at: new Date(session.sessionStartTime).toISOString(),
+    ended_at: now,
+    duration_seconds: duration,
+    heartbeat_count: session.heartbeatCount,
+    record_count: session.sessionRecordCount,
+    chain_start_hash: chainStartHash,
+    chain_end_hash: endRecord.hash,
+    seal_signature: sealSignature,
+  };
+  upsertSessionSeal(seal);
 }
 
 /**
@@ -534,7 +545,19 @@ export async function startDaemon(port?: number): Promise<void> {
             version: VERSION,
           });
 
-          registerTools(mcpServer, sessionState);
+          registerTools(mcpServer, sessionState, {
+            sealBeforeReset: () => {
+              // Find the active session for this sessionState and seal it
+              for (const [, active] of sessions) {
+                if (active.session === sessionState) {
+                  if (active.session.sessionRecordCount > 0 && !isSessionAlreadySealed(active.session)) {
+                    autoSealSession(active);
+                  }
+                  break;
+                }
+              }
+            },
+          });
 
           const transport = new StreamableHTTPServerTransport({
             sessionIdGenerator: () => randomUUID(),

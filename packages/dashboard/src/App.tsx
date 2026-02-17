@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useDashboardStore, SCALE_MS } from './store';
 import { computeStats, filterSessionsByWindow, filterMilestonesByWindow, getTimeContextLabel } from './lib/stats';
 import { Header } from './components/Header';
@@ -14,6 +14,64 @@ import { DailyRecap } from './components/DailyRecap';
 import { EvaluationSummary } from './components/EvaluationSummary';
 import { SkillRadar } from './components/SkillRadar';
 import { RecentMilestones } from './components/RecentMilestones';
+import { TabBar } from './components/TabBar';
+import { Filter } from 'lucide-react';
+import type { SessionSeal, Milestone } from './lib/api';
+import type { Filters } from './store';
+
+function SessionsTab({
+  filteredSessions,
+  filteredMilestones,
+  filters,
+  onFilterChange,
+}: {
+  filteredSessions: SessionSeal[];
+  filteredMilestones: Milestone[];
+  filters: Filters;
+  onFilterChange: (key: keyof Filters, value: string) => void;
+}) {
+  const [showFilters, setShowFilters] = useState(false);
+  const hasActiveFilter = filters.client !== 'all' || filters.language !== 'all' || filters.project !== 'all';
+
+  return (
+    <div className="space-y-4">
+      <div className="flex items-center justify-between px-1">
+        <h2 className="text-sm font-bold text-text-muted uppercase tracking-widest">
+          Activity Feed
+        </h2>
+        <div className="flex items-center gap-2">
+          <span className="text-[10px] text-text-muted font-mono bg-bg-surface-2 px-2 py-0.5 rounded">
+            {filteredSessions.length} Sessions
+          </span>
+          <button
+            onClick={() => setShowFilters((v) => !v)}
+            className={`p-1.5 rounded-md border transition-all duration-200 ${
+              showFilters || hasActiveFilter
+                ? 'bg-accent/10 border-accent/30 text-accent'
+                : 'bg-bg-surface-1 border-border/50 text-text-muted hover:text-text-primary hover:border-text-muted/50'
+            }`}
+          >
+            <Filter className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      </div>
+
+      {showFilters && (
+        <FilterChips
+          sessions={filteredSessions}
+          filters={filters}
+          onFilterChange={onFilterChange}
+        />
+      )}
+
+      <SessionList
+        sessions={filteredSessions}
+        milestones={filteredMilestones}
+        filters={filters}
+      />
+    </div>
+  );
+}
 
 export function App() {
   const {
@@ -25,11 +83,13 @@ export function App() {
     timeTravelTime,
     timeScale,
     filters,
+    activeTab,
     loadAll,
     loadHealth,
     setTimeTravelTime,
     setTimeScale,
     setFilter,
+    setActiveTab,
   } = useDashboardStore();
 
   // Load data on mount
@@ -99,10 +159,11 @@ export function App() {
 
   return (
     <div className="min-h-screen bg-bg-base selection:bg-accent/30 selection:text-text-primary">
-      <div className="max-w-[1000px] mx-auto px-6 py-10">
+      <div className="max-w-[1000px] mx-auto px-6 py-6">
         <Header health={health} timeContextLabel={timeContextLabel} />
 
         <div className="space-y-1">
+          {/* Persistent top section */}
           <TimeTravelPanel
             value={timeTravelTime}
             onChange={setTimeTravelTime}
@@ -110,14 +171,6 @@ export function App() {
             onScaleChange={setTimeScale}
             sessions={sessions}
             milestones={milestones}
-          />
-
-          <DailyRecap
-            sessions={filteredSessions}
-            milestones={filteredMilestones}
-            isLive={isLive}
-            windowStart={windowStart}
-            windowEnd={windowEnd}
           />
 
           <StatsBar
@@ -130,58 +183,54 @@ export function App() {
             complexSolved={stats.complexSolved}
           />
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mt-4">
-            <EvaluationSummary sessions={filteredSessions} />
-            <SkillRadar
-              sessions={filteredSessions}
-              milestones={filteredMilestones}
-              streak={stats.currentStreak}
+          {/* Tab navigation */}
+          <TabBar activeTab={activeTab} onTabChange={setActiveTab} />
+
+          {/* Tab content */}
+          {activeTab === 'sessions' && (
+            <SessionsTab
+              filteredSessions={filteredSessions}
+              filteredMilestones={filteredMilestones}
+              filters={filters}
+              onFilterChange={setFilter}
             />
-          </div>
+          )}
 
-          <RecentMilestones milestones={filteredMilestones} />
+          {activeTab === 'insights' && (
+            <div className="space-y-4 pt-2">
+              <DailyRecap
+                sessions={filteredSessions}
+                milestones={filteredMilestones}
+                isLive={isLive}
+                windowStart={windowStart}
+                windowEnd={windowEnd}
+              />
 
-          <div className="grid grid-cols-1 lg:grid-cols-1 gap-8">
-            <div>
-              <SummaryChips stats={stats} />
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <EvaluationSummary sessions={filteredSessions} />
+                <SkillRadar
+                  sessions={filteredSessions}
+                  milestones={filteredMilestones}
+                  streak={stats.currentStreak}
+                />
+              </div>
 
               <TaskTypeBreakdown byTaskType={stats.byTaskType} />
 
-              <FilterChips
-                sessions={filteredSessions}
-                filters={filters}
-                onFilterChange={setFilter}
+              <ActivityStrip
+                sessions={sessions}
+                timeScale={timeScale}
+                effectiveTime={effectiveTime}
+                isLive={isLive}
+                onDayClick={handleDayClick}
+                highlightDate={highlightDate}
               />
 
-              <div className="space-y-4">
-                <div className="flex items-center justify-between px-1">
-                  <h2 className="text-sm font-bold text-text-muted uppercase tracking-widest">
-                    Activity Feed
-                  </h2>
-                  <span className="text-[10px] text-text-muted font-mono bg-bg-surface-2 px-2 py-0.5 rounded">
-                    {filteredSessions.length} Sessions
-                  </span>
-                </div>
-                
-                <SessionList
-                  sessions={filteredSessions}
-                  milestones={filteredMilestones}
-                  filters={filters}
-                />
-              </div>
-            </div>
-          </div>
+              <RecentMilestones milestones={filteredMilestones} />
 
-          <div className="mt-12">
-            <ActivityStrip
-              sessions={sessions}
-              timeScale={timeScale}
-              effectiveTime={effectiveTime}
-              isLive={isLive}
-              onDayClick={handleDayClick}
-              highlightDate={highlightDate}
-            />
-          </div>
+              <SummaryChips stats={stats} />
+            </div>
+          )}
 
           <SyncFooter config={config} onRefresh={loadAll} />
         </div>

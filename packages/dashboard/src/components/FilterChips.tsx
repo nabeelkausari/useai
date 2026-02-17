@@ -2,7 +2,6 @@ import type { SessionSeal } from '../lib/api';
 import type { Filters } from '../store';
 import { useMemo } from 'react';
 import { TOOL_DISPLAY_NAMES } from '../lib/constants';
-import { Filter } from 'lucide-react';
 
 interface FilterChipsProps {
   sessions: SessionSeal[];
@@ -56,13 +55,7 @@ export function FilterChips({ sessions, filters, onFilterChange }: FilterChipsPr
   if (!hasFilters) return null;
 
   return (
-    <div className="flex flex-col gap-3 mb-6">
-      <div className="flex items-center gap-2 px-1">
-        <Filter className="w-3.5 h-3.5 text-text-muted" />
-        <span className="text-[10px] font-bold text-text-muted uppercase tracking-widest">Filters</span>
-      </div>
-      
-      <div className="flex flex-wrap items-center gap-2 px-1">
+    <div className="flex flex-wrap items-center gap-2 px-1">
         <Chip 
           label="All" 
           active={filters.client === 'all' && filters.language === 'all' && filters.project === 'all'} 
@@ -99,7 +92,6 @@ export function FilterChips({ sessions, filters, onFilterChange }: FilterChipsPr
             onClick={() => onFilterChange('project', filters.project === p ? 'all' : p)}
           />
         ))}
-      </div>
     </div>
   );
 }

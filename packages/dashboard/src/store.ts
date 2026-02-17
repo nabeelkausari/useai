@@ -21,6 +21,8 @@ export interface Filters {
   language: string;
 }
 
+export type ActiveTab = 'sessions' | 'insights';
+
 export interface DashboardState {
   sessions: SessionSeal[];
   milestones: Milestone[];
@@ -30,12 +32,14 @@ export interface DashboardState {
   timeTravelTime: number | null; // null = live
   timeScale: TimeScale;
   filters: Filters;
+  activeTab: ActiveTab;
 
   loadAll: () => Promise<void>;
   loadHealth: () => Promise<void>;
   setTimeTravelTime: (t: number | null) => void;
   setTimeScale: (s: TimeScale) => void;
   setFilter: (key: keyof Filters, value: string) => void;
+  setActiveTab: (tab: ActiveTab) => void;
 }
 
 export const useDashboardStore = create<DashboardState>((set) => ({
@@ -54,6 +58,13 @@ export const useDashboardStore = create<DashboardState>((set) => ({
     return '1h' as TimeScale;
   })(),
   filters: { category: 'all', client: 'all', project: 'all', language: 'all' },
+  activeTab: (() => {
+    try {
+      const saved = localStorage.getItem('useai-active-tab');
+      if (saved === 'sessions' || saved === 'insights') return saved;
+    } catch { /* ignore */ }
+    return 'sessions' as ActiveTab;
+  })(),
 
   loadAll: async () => {
     try {
@@ -84,4 +95,9 @@ export const useDashboardStore = create<DashboardState>((set) => ({
 
   setFilter: (key, value) =>
     set((state) => ({ filters: { ...state.filters, [key]: value } })),
+
+  setActiveTab: (tab) => {
+    try { localStorage.setItem('useai-active-tab', tab); } catch { /* ignore */ }
+    set({ activeTab: tab });
+  },
 }));

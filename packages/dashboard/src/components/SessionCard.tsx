@@ -1,8 +1,8 @@
 import { useState } from 'react';
-import { ChevronDown, Clock, Lock, Zap, Shield, Eye, EyeOff } from 'lucide-react';
+import { ChevronDown, Clock, Lock, Zap, Shield, Eye, EyeOff, Flag, MessageSquare, FileText, Target, Compass, RefreshCw, Wrench } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
-import type { SessionSeal, Milestone } from '../lib/api';
-import { TOOL_COLORS, TOOL_INITIALS, CATEGORY_COLORS, TOOL_DISPLAY_NAMES } from '../lib/constants';
+import type { SessionSeal, Milestone, SessionEvaluation } from '../lib/api';
+import { TOOL_COLORS, TOOL_INITIALS, TOOL_ICONS, CATEGORY_COLORS, TOOL_DISPLAY_NAMES, resolveClient } from '../lib/constants';
 
 function formatTimeRange(startIso: string, endIso: string): string {
   const fmt = (iso: string) => {
@@ -48,20 +48,91 @@ function CategoryBadge({ category }: { category: string }) {
   );
 }
 
+function computeAvgScore(ev: SessionEvaluation): number {
+  return (ev.prompt_quality + ev.context_provided + ev.scope_quality + ev.independence_level) / 4;
+}
+
+function ScoreDots({ score, size = 'sm' }: { score: number; size?: 'sm' | 'md' }) {
+  const rounded = Math.round(score);
+  const colorClass = score >= 4 ? 'bg-success' : score >= 3 ? 'bg-accent' : 'bg-error';
+  const dimClass = score >= 4 ? 'bg-success/20' : score >= 3 ? 'bg-accent/20' : 'bg-error/20';
+  const dotSize = size === 'sm' ? 'w-1.5 h-1.5' : 'w-[5px] h-[5px]';
+  const gapClass = size === 'sm' ? 'gap-[2px]' : 'gap-[3px]';
+
+  return (
+    <span className={`flex items-center ${gapClass}`} title={`Quality: ${score.toFixed(1)}/5`}>
+      {[1, 2, 3, 4, 5].map(i => (
+        <span key={i} className={`${dotSize} rounded-full ${i <= rounded ? colorClass : dimClass}`} />
+      ))}
+    </span>
+  );
+}
+
+function MetricDots({ value }: { value: number }) {
+  const colorClass = value >= 4 ? 'bg-success' : value >= 3 ? 'bg-accent' : 'bg-error';
+  const dimClass = value >= 4 ? 'bg-success/20' : value >= 3 ? 'bg-accent/20' : 'bg-error/20';
+
+  return (
+    <span className="flex items-center gap-[3px]">
+      {[1, 2, 3, 4, 5].map(i => (
+        <span key={i} className={`w-[5px] h-[5px] rounded-full ${i <= value ? colorClass : dimClass}`} />
+      ))}
+    </span>
+  );
+}
+
+function EvaluationDetail({ evaluation }: { evaluation: SessionEvaluation }) {
+  const metrics = [
+    { label: 'Prompt', value: evaluation.prompt_quality, Icon: MessageSquare },
+    { label: 'Context', value: evaluation.context_provided, Icon: FileText },
+    { label: 'Scope', value: evaluation.scope_quality, Icon: Target },
+    { label: 'Independence', value: evaluation.independence_level, Icon: Compass },
+  ];
+
+  return (
+    <div className="px-2 py-1.5 bg-bg-surface-2/30 rounded-md mb-2">
+      <div className="grid grid-cols-2 gap-x-6 gap-y-1.5">
+        {metrics.map(({ label, value, Icon }) => (
+          <div key={label} className="flex items-center gap-1.5 text-[10px]">
+            <Icon className="w-3 h-3 text-text-muted/50 flex-shrink-0" />
+            <span className="text-text-muted min-w-[58px]">{label}</span>
+            <MetricDots value={value} />
+          </div>
+        ))}
+      </div>
+      <div className="flex items-center gap-4 mt-1.5 pt-1.5 border-t border-border/15">
+        <div className="flex items-center gap-1.5 text-[10px]">
+          <RefreshCw className="w-3 h-3 text-text-muted/50" />
+          <span className="text-text-muted">Iterations</span>
+          <span className="text-text-secondary font-mono font-bold ml-0.5">{evaluation.iteration_count}</span>
+        </div>
+        <div className="flex items-center gap-1.5 text-[10px]">
+          <Wrench className="w-3 h-3 text-text-muted/50" />
+          <span className="text-text-muted">Tools</span>
+          <span className="text-text-secondary font-mono font-bold ml-0.5">{evaluation.tools_leveraged}</span>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 interface SessionCardProps {
   session: SessionSeal;
   milestones: Milestone[];
   defaultExpanded?: boolean;
   externalShowPublic?: boolean;
+  hideClientAvatar?: boolean;
 }
 
-export function SessionCard({ session, milestones, defaultExpanded = false, externalShowPublic }: SessionCardProps) {
+export function SessionCard({ session, milestones, defaultExpanded = false, externalShowPublic, hideClientAvatar = false }: SessionCardProps) {
   const [expanded, setExpanded] = useState(defaultExpanded);
   const [internalShowPublic, setInternalShowPublic] = useState(false);
   const showPublic = externalShowPublic ?? internalShowPublic;
   const setShowPublic = setInternalShowPublic;
-  const color = TOOL_COLORS[session.client] ?? '#91919a';
-  const initials = TOOL_INITIALS[session.client] ?? session.client.slice(0, 2).toUpperCase();
+  const client = resolveClient(session.client);
+  const color = TOOL_COLORS[client] ?? '#91919a';
+  const initials = TOOL_INITIALS[client] ?? client.slice(0, 2).toUpperCase();
+  const iconPath = TOOL_ICONS[client];
   const hasMilestones = milestones.length > 0;
 
   // Determine titles
@@ -71,12 +142,13 @@ export function SessionCard({ session, milestones, defaultExpanded = false, exte
 
   const firstMilestone = milestones[0];
   
-  let privateTitle = session.private_title || session.title || rawProject || 'Untitled Session';
-  let publicTitle = session.title || (isUntitled && firstMilestone ? firstMilestone.title : rawProject) || 'Untitled Session';
+  const milestoneFallback = isUntitled && firstMilestone ? firstMilestone.title : rawProject;
+  const privateMilestoneFallback = isUntitled && firstMilestone
+    ? (firstMilestone.private_title || firstMilestone.title)
+    : rawProject;
 
-  if (!session.private_title && isUntitled && firstMilestone?.private_title) {
-    privateTitle = firstMilestone.private_title;
-  }
+  let privateTitle = session.private_title || session.title || privateMilestoneFallback || 'Untitled Session';
+  let publicTitle = session.title || milestoneFallback || 'Untitled Session';
 
   const hasPrivacyDifference = privateTitle !== publicTitle;
 
@@ -90,14 +162,33 @@ export function SessionCard({ session, milestones, defaultExpanded = false, exte
           onClick={() => hasMilestones && setExpanded(!expanded)}
           style={{ cursor: hasMilestones ? 'pointer' : 'default' }}
         >
-          {/* Client avatar */}
-          <div
-            className="w-8 h-8 rounded-lg flex items-center justify-center text-[11px] font-black font-mono flex-shrink-0 shadow-sm"
-            style={{ backgroundColor: `${color}15`, color, border: `1px solid ${color}30` }}
-            title={TOOL_DISPLAY_NAMES[session.client] ?? session.client}
-          >
-            {initials}
-          </div>
+          {/* Client avatar — hidden when nested inside a conversation group */}
+          {!hideClientAvatar && (
+            <div
+              className="w-8 h-8 rounded-lg flex items-center justify-center text-[11px] font-black font-mono flex-shrink-0 shadow-sm"
+              style={{ backgroundColor: `${color}15`, color, border: `1px solid ${color}30` }}
+              title={TOOL_DISPLAY_NAMES[client] ?? client}
+            >
+              {iconPath ? (
+                <div
+                  className="w-4 h-4"
+                  style={{
+                    backgroundColor: color,
+                    maskImage: `url(${iconPath})`,
+                    maskSize: 'contain',
+                    maskRepeat: 'no-repeat',
+                    maskPosition: 'center',
+                    WebkitMaskImage: `url(${iconPath})`,
+                    WebkitMaskSize: 'contain',
+                    WebkitMaskRepeat: 'no-repeat',
+                    WebkitMaskPosition: 'center',
+                  }}
+                />
+              ) : (
+                initials
+              )}
+            </div>
+          )}
 
           <div className="flex-1 min-w-0">
             <div className="flex items-center gap-2 mb-0.5">
@@ -123,9 +214,11 @@ export function SessionCard({ session, milestones, defaultExpanded = false, exte
                 </AnimatePresence>
               </div>
 
-              <span className="text-[9px] font-bold text-text-muted font-mono bg-bg-surface-2/60 px-1.5 rounded uppercase tracking-tighter border border-border/30 flex-shrink-0">
-                {session.client}
-              </span>
+              {!hideClientAvatar && (
+                <span className="text-[9px] font-bold text-text-muted font-mono bg-bg-surface-2/60 px-1.5 rounded uppercase tracking-tighter border border-border/30 flex-shrink-0">
+                  {TOOL_DISPLAY_NAMES[client] ?? client}
+                </span>
+              )}
 
               {session.evaluation && (
                 <span className={`text-[9px] font-black px-1.5 py-0.5 rounded border flex-shrink-0 ${
@@ -161,6 +254,17 @@ export function SessionCard({ session, milestones, defaultExpanded = false, exte
               <span className="opacity-50 font-mono tracking-tight">
                 {formatTimeRange(session.started_at, session.ended_at).split(' — ')[0]}
               </span>
+
+              {milestones.length > 0 && (
+                <span className="flex items-center gap-0.5" title={`${milestones.length} milestone${milestones.length !== 1 ? 's' : ''}`}>
+                  <Flag className="w-2.5 h-2.5 opacity-60" />
+                  {milestones.length}
+                </span>
+              )}
+
+              {session.evaluation && (
+                <ScoreDots score={computeAvgScore(session.evaluation)} />
+              )}
             </div>
           </div>
         </button>
@@ -208,12 +312,7 @@ export function SessionCard({ session, milestones, defaultExpanded = false, exte
               <div className="h-px bg-border/20 mb-2 mx-1" />
               
               {session.evaluation && (
-                <div className="flex items-center gap-3 px-2 py-1 text-[9px] text-text-muted font-mono bg-bg-surface-2/30 rounded-md mb-2">
-                  <span>P: {session.evaluation.prompt_quality}/5</span>
-                  <span>C: {session.evaluation.context_provided}/5</span>
-                  <span>S: {session.evaluation.scope_quality}/5</span>
-                  <span>T: {session.evaluation.iteration_count}</span>
-                </div>
+                <EvaluationDetail evaluation={session.evaluation} />
               )}
 
               <div className="space-y-0.5">

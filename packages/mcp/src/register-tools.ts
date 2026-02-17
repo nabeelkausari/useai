@@ -60,7 +60,12 @@ function resolveClient(server: McpServer, session: SessionState): void {
 
 // ── Tool Registration ──────────────────────────────────────────────────────────
 
-export function registerTools(server: McpServer, session: SessionState): void {
+export interface RegisterToolsOpts {
+  /** Called before session.reset() to seal the current active session (if any). */
+  sealBeforeReset?: () => void;
+}
+
+export function registerTools(server: McpServer, session: SessionState, opts?: RegisterToolsOpts): void {
   // ── Tool 1: Session Start ────────────────────────────────────────────────
 
   server.tool(
@@ -83,6 +88,10 @@ export function registerTools(server: McpServer, session: SessionState): void {
         .describe('Detailed session title for private records. Can include project names and specifics. Example: "Fix JWT refresh in UseAI login flow"'),
     },
     async ({ task_type, title, private_title }) => {
+      // Seal the previous session before resetting (prevents orphaned sessions)
+      if (session.sessionRecordCount > 0 && opts?.sealBeforeReset) {
+        opts.sealBeforeReset();
+      }
       session.reset();
       resolveClient(server, session);
       session.setTaskType(task_type ?? 'coding');
@@ -268,7 +277,8 @@ export function registerTools(server: McpServer, session: SessionState): void {
         seal_signature: sealSignature,
       };
 
-      const sessions = getSessions();
+      // Upsert: replace any existing entry for this session (e.g. from auto-seal)
+      const sessions = getSessions().filter(s => s.session_id !== seal.session_id);
       sessions.push(seal);
       writeJson(SESSIONS_FILE, sessions);
 

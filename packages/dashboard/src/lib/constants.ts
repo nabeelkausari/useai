@@ -9,6 +9,7 @@ export const TOOL_COLORS: Record<string, string> = {
   cody: '#ff6b6b',
   tabby: '#a78bfa',
   roo: '#f472b6',
+  gemini: '#4285f4',
 };
 
 export const TOOL_DISPLAY_NAMES: Record<string, string> = {
@@ -23,7 +24,7 @@ export const TOOL_DISPLAY_NAMES: Record<string, string> = {
   tabby: 'TabbyML',
   roo: 'Roo Code',
   mcp: 'MCP Client',
-  'gemini-cli': 'Gemini CLI',
+  gemini: 'Gemini',
 };
 
 export const TOOL_INITIALS: Record<string, string> = {
@@ -38,8 +39,28 @@ export const TOOL_INITIALS: Record<string, string> = {
   tabby: 'Tb',
   roo: 'Ro',
   mcp: 'MC',
-  'gemini-cli': 'GC',
+  gemini: 'Ge',
 };
+
+/** Map client keys to SVG icon paths in /public */
+export const TOOL_ICONS: Record<string, string> = {
+  'claude-code': '/claude.svg',
+  gemini: '/gemini.svg',
+};
+
+/**
+ * Normalize a raw client string to a known key.
+ * Handles variants like "gemini-cli-mcp-client" → "gemini".
+ */
+const KNOWN_CLIENTS = Object.keys(TOOL_COLORS);
+export function resolveClient(raw: string): string {
+  if (TOOL_COLORS[raw]) return raw;
+  // Prefix match: longest known key that the raw string starts with
+  const match = KNOWN_CLIENTS
+    .filter((k) => raw.startsWith(k))
+    .sort((a, b) => b.length - a.length)[0];
+  return match ?? raw;
+}
 
 export const CATEGORY_COLORS: Record<string, string> = {
   feature: '#4ade80',

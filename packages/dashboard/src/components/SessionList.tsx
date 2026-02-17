@@ -1,12 +1,12 @@
 import { useMemo, useState } from 'react';
-import { ChevronDown, MessageSquare, Lock, Shield, Eye, EyeOff } from 'lucide-react';
+import { ChevronDown, Lock, Shield, Eye, EyeOff } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import type { SessionSeal, Milestone } from '../lib/api';
 import type { Filters } from '../store';
 import { groupSessionsWithMilestones, groupIntoConversations } from '../lib/stats';
 import type { ConversationGroup } from '../lib/stats';
 import { SessionCard } from './SessionCard';
-import { TOOL_COLORS } from '../lib/constants';
+import { TOOL_COLORS, TOOL_INITIALS, TOOL_ICONS, TOOL_DISPLAY_NAMES, resolveClient } from '../lib/constants';
 
 function formatDuration(seconds: number): string {
   if (seconds < 60) return `${seconds}s`;
@@ -35,7 +35,10 @@ function ConversationCard({ group, defaultExpanded }: { group: ConversationGroup
   }
 
   // Multi-session conversation — show a wrapper
-  const color = TOOL_COLORS[group.sessions[0]!.session.client] ?? '#91919a';
+  const client = resolveClient(group.sessions[0]!.session.client);
+  const color = TOOL_COLORS[client] ?? '#91919a';
+  const initials = TOOL_INITIALS[client] ?? client.slice(0, 2).toUpperCase();
+  const iconPath = TOOL_ICONS[client];
   const agg = group.aggregateEval;
 
   // Determine conversation titles from first session
@@ -53,10 +56,28 @@ function ConversationCard({ group, defaultExpanded }: { group: ConversationGroup
           onClick={() => setExpanded(!expanded)}
         >
           <div
-            className="w-8 h-8 rounded-md flex items-center justify-center flex-shrink-0"
-            style={{ backgroundColor: `${color}10`, border: `1px solid ${color}20` }}
+            className="w-8 h-8 rounded-lg flex items-center justify-center text-[11px] font-black font-mono flex-shrink-0 shadow-sm"
+            style={{ backgroundColor: `${color}15`, color, border: `1px solid ${color}30` }}
+            title={TOOL_DISPLAY_NAMES[client] ?? client}
           >
-            <MessageSquare className="w-4 h-4" style={{ color }} />
+            {iconPath ? (
+              <div
+                className="w-4 h-4"
+                style={{
+                  backgroundColor: color,
+                  maskImage: `url(${iconPath})`,
+                  maskSize: 'contain',
+                  maskRepeat: 'no-repeat',
+                  maskPosition: 'center',
+                  WebkitMaskImage: `url(${iconPath})`,
+                  WebkitMaskSize: 'contain',
+                  WebkitMaskRepeat: 'no-repeat',
+                  WebkitMaskPosition: 'center',
+                }}
+              />
+            ) : (
+              initials
+            )}
           </div>
 
           <div className="flex-1 min-w-0">
@@ -165,6 +186,7 @@ function ConversationCard({ group, defaultExpanded }: { group: ConversationGroup
                       milestones={sg.milestones}
                       defaultExpanded={i === 0 && sg.milestones.length > 0}
                       externalShowPublic={showPublic || undefined}
+                      hideClientAvatar
                     />
                   </div>
                 ))}
