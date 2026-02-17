@@ -385,14 +385,7 @@ export function TimeScrubber({
 
 function SessionTooltip({ session }: { session: SessionSeal }) {
   const name = TOOL_DISPLAY_NAMES[session.client] ?? session.client;
-  
-  const UNTITLED_PROJECTS = ['untitled', 'mcp', 'unknown', 'default', 'none'];
-  const project = session.project?.trim();
-  const isUntitled = !project || UNTITLED_PROJECTS.includes(project.toLowerCase());
-  
-  const displayProject = isUntitled 
-    ? `${name} ${session.task_type.charAt(0).toUpperCase() + session.task_type.slice(1)}`
-    : project;
+  const displayTitle = session.private_title || session.title || session.project || `${name} Session`;
 
   return (
     <div className="flex flex-col gap-1">
@@ -401,7 +394,7 @@ function SessionTooltip({ session }: { session: SessionSeal }) {
         <span className="text-[10px] text-text-muted font-mono">{formatDuration(session.duration_seconds)}</span>
       </div>
       <div className="h-px bg-border/50 my-0.5" />
-      <div className="text-text-primary font-medium">{displayProject}</div>
+      <div className="text-text-primary font-medium">{displayTitle}</div>
       <div className="text-text-secondary capitalize text-[10px]">{session.task_type}</div>
     </div>
   );

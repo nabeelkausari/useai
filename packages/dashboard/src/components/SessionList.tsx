@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { ChevronDown, MessageSquare } from 'lucide-react';
+import { ChevronDown, MessageSquare, Lock, Shield, Eye, EyeOff } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import type { SessionSeal, Milestone } from '../lib/api';
 import type { Filters } from '../store';
@@ -19,6 +19,7 @@ function formatDuration(seconds: number): string {
 
 function ConversationCard({ group, defaultExpanded }: { group: ConversationGroup; defaultExpanded: boolean }) {
   const [expanded, setExpanded] = useState(defaultExpanded);
+  const [showPublic, setShowPublic] = useState(false);
   const isSingle = group.sessions.length === 1;
 
   // For single-session conversations, just render the session card directly
@@ -37,61 +38,103 @@ function ConversationCard({ group, defaultExpanded }: { group: ConversationGroup
   const color = TOOL_COLORS[group.sessions[0]!.session.client] ?? '#91919a';
   const agg = group.aggregateEval;
 
-  // Determine conversation title from first session
+  // Determine conversation titles from first session
   const firstSession = group.sessions[0]!.session;
-  const convTitle = firstSession.private_title || firstSession.title || firstSession.project || 'Conversation';
+  const privateConvTitle = firstSession.private_title || firstSession.title || firstSession.project || 'Conversation';
+  const publicConvTitle = firstSession.title || firstSession.project || 'Conversation';
+  const hasPrivacyDifference = privateConvTitle !== publicConvTitle;
 
   return (
     <div className="rounded-lg border border-accent/20 bg-bg-surface-1/20 overflow-hidden">
       {/* Conversation header */}
-      <button
-        className="w-full flex items-center gap-3 px-3 py-2 text-left hover:bg-bg-surface-1/40 transition-colors"
-        onClick={() => setExpanded(!expanded)}
-      >
-        <div
-          className="w-8 h-8 rounded-md flex items-center justify-center flex-shrink-0"
-          style={{ backgroundColor: `${color}10`, border: `1px solid ${color}20` }}
+      <div className="flex items-center">
+        <button
+          className="flex-1 flex items-center gap-3 px-3 py-2 text-left hover:bg-bg-surface-1/40 transition-colors min-w-0"
+          onClick={() => setExpanded(!expanded)}
         >
-          <MessageSquare className="w-4 h-4" style={{ color }} />
-        </div>
-
-        <div className="flex-1 min-w-0">
-          <div className="flex items-center gap-2">
-            <span className="text-sm font-bold truncate text-text-primary">
-              {convTitle}
-            </span>
-            <span className="text-[10px] font-bold text-accent/80 bg-accent/5 px-1.5 py-0.5 rounded border border-accent/10">
-              {group.sessions.length} prompts
-            </span>
-            {agg && (
-              <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded border ${
-                (agg.outcomes['completed'] ?? 0) === agg.session_count
-                  ? 'bg-success/10 text-success border-success/20'
-                  : (agg.outcomes['completed'] ?? 0) > 0
-                  ? 'bg-accent/10 text-accent border-accent/20'
-                  : 'bg-error/10 text-error border-error/20'
-              }`}>
-                {(agg.outcomes['completed'] ?? 0)}/{agg.session_count}
-              </span>
-            )}
+          <div
+            className="w-8 h-8 rounded-md flex items-center justify-center flex-shrink-0"
+            style={{ backgroundColor: `${color}10`, border: `1px solid ${color}20` }}
+          >
+            <MessageSquare className="w-4 h-4" style={{ color }} />
           </div>
-          <div className="flex items-center gap-3 text-xs text-text-muted font-medium mt-0.5">
-            <span className="font-mono">{formatDuration(group.totalDuration)}</span>
-            {group.totalMilestones > 0 && (
-              <span className="text-[10px] text-accent/70">{group.totalMilestones} milestone{group.totalMilestones !== 1 ? 's' : ''}</span>
-            )}
-            {agg && (
-              <span className="text-[10px] font-mono text-text-muted/60">
-                avg prompt: {agg.prompt_quality}/5
-              </span>
-            )}
-          </div>
-        </div>
 
-        <div className={`transition-transform duration-200 ${expanded ? 'rotate-180 text-accent' : 'text-text-muted'}`}>
-          <ChevronDown className="w-4 h-4" />
+          <div className="flex-1 min-w-0">
+            <div className="flex items-center gap-2">
+              <div className="flex items-center gap-1.5 min-w-0">
+                <AnimatePresence mode="wait">
+                  <motion.div
+                    key={showPublic ? 'public' : 'private'}
+                    initial={{ opacity: 0, x: -5 }}
+                    animate={{ opacity: 1, x: 0 }}
+                    exit={{ opacity: 0, x: 5 }}
+                    transition={{ duration: 0.1 }}
+                    className="flex items-center gap-1.5 min-w-0"
+                  >
+                    {showPublic ? (
+                      <Shield className="w-3 h-3 text-success/60 flex-shrink-0" />
+                    ) : (
+                      <Lock className="w-3 h-3 text-accent/60 flex-shrink-0" />
+                    )}
+                    <span className="text-sm font-bold truncate text-text-primary">
+                      {showPublic ? publicConvTitle : privateConvTitle}
+                    </span>
+                  </motion.div>
+                </AnimatePresence>
+              </div>
+              <span className="text-[10px] font-bold text-accent/80 bg-accent/5 px-1.5 py-0.5 rounded border border-accent/10 flex-shrink-0">
+                {group.sessions.length} prompts
+              </span>
+              {agg && (
+                <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded border flex-shrink-0 ${
+                  (agg.outcomes['completed'] ?? 0) === agg.session_count
+                    ? 'bg-success/10 text-success border-success/20'
+                    : (agg.outcomes['completed'] ?? 0) > 0
+                    ? 'bg-accent/10 text-accent border-accent/20'
+                    : 'bg-error/10 text-error border-error/20'
+                }`}>
+                  {(agg.outcomes['completed'] ?? 0)}/{agg.session_count}
+                </span>
+              )}
+            </div>
+            <div className="flex items-center gap-3 text-xs text-text-muted font-medium mt-0.5">
+              <span className="font-mono">{formatDuration(group.totalDuration)}</span>
+              {group.totalMilestones > 0 && (
+                <span className="text-[10px] text-accent/70">{group.totalMilestones} milestone{group.totalMilestones !== 1 ? 's' : ''}</span>
+              )}
+              {agg && (
+                <span className="text-[10px] font-mono text-text-muted/60">
+                  avg prompt: {agg.prompt_quality}/5
+                </span>
+              )}
+            </div>
+          </div>
+        </button>
+
+        {/* Action strip */}
+        <div className="flex items-center px-2 gap-1.5 border-l border-border/30 h-8 self-center">
+          {hasPrivacyDifference && (
+            <button
+              onClick={() => setShowPublic(!showPublic)}
+              className={`p-1.5 rounded-lg transition-all ${
+                showPublic ? 'bg-success/10 text-success' : 'text-text-muted hover:bg-bg-surface-2'
+              }`}
+              title={showPublic ? "Public Mode" : "Private Mode"}
+            >
+              {showPublic ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
+            </button>
+          )}
+
+          <button
+            onClick={() => setExpanded(!expanded)}
+            className={`p-1.5 rounded-lg transition-all ${
+              expanded ? 'text-accent bg-accent/5' : 'text-text-muted hover:bg-bg-surface-2'
+            }`}
+          >
+            <ChevronDown className={`w-4 h-4 transition-transform duration-200 ${expanded ? 'rotate-180' : ''}`} />
+          </button>
         </div>
-      </button>
+      </div>
 
       {/* Expanded: show individual sessions with a thread line */}
       <AnimatePresence>
@@ -106,21 +149,22 @@ function ConversationCard({ group, defaultExpanded }: { group: ConversationGroup
             <div className="px-3 pb-2 relative">
               {/* Thread connector line */}
               <div
-                className="absolute left-[1.65rem] top-0 bottom-2 w-px"
+                className="absolute left-[1.75rem] top-0 bottom-2 w-px"
                 style={{ backgroundColor: `${color}25` }}
               />
-              <div className="space-y-1 pl-6">
+              <div className="space-y-1 pl-10">
                 {group.sessions.map((sg, i) => (
                   <div key={sg.session.session_id} className="relative">
                     {/* Dot on thread line */}
                     <div
-                      className="absolute -left-[1.15rem] top-4 w-2 h-2 rounded-full border-2"
+                      className="absolute -left-7 top-5 w-2 h-2 rounded-full border-2"
                       style={{ backgroundColor: color, borderColor: `${color}40` }}
                     />
                     <SessionCard
                       session={sg.session}
                       milestones={sg.milestones}
                       defaultExpanded={i === 0 && sg.milestones.length > 0}
+                      externalShowPublic={showPublic || undefined}
                     />
                   </div>
                 ))}

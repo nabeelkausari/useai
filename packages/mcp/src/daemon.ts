@@ -146,25 +146,33 @@ function sealOrphanFile(sessionId: string): void {
     // Move to sealed/
     try { renameSync(filePath, join(SEALED_DIR, `${sessionId}.jsonl`)); } catch { /* ignore */ }
 
-    // Append seal to sessions index
-    const seal: SessionSeal = {
-      session_id: sessionId,
-      client,
-      task_type: taskType,
-      languages: [],
-      files_touched: 0,
-      started_at: startTime,
-      ended_at: now,
-      duration_seconds: duration,
-      heartbeat_count: heartbeatCount,
-      record_count: lines.length + 2,
-      chain_start_hash: firstRecord.prev_hash,
-      chain_end_hash: endRecord.hash,
-      seal_signature: sealSignature,
-    };
-    const allSessions = readJson<SessionSeal[]>(SESSIONS_FILE, []);
-    allSessions.push(seal);
-    writeJson(SESSIONS_FILE, allSessions);
+    // Append seal to sessions index (skip if already present — prevents duplicates)
+    if (!isSessionInIndex(sessionId)) {
+      // Also extract conversation_id from chain data if available
+      const convId = (startData['conversation_id'] as string) ?? undefined;
+      const convIdx = (startData['conversation_index'] as number) ?? undefined;
+
+      const seal: SessionSeal = {
+        session_id: sessionId,
+        conversation_id: convId,
+        conversation_index: convIdx,
+        client,
+        task_type: taskType,
+        languages: [],
+        files_touched: 0,
+        started_at: startTime,
+        ended_at: now,
+        duration_seconds: duration,
+        heartbeat_count: heartbeatCount,
+        record_count: lines.length + 2,
+        chain_start_hash: firstRecord.prev_hash,
+        chain_end_hash: endRecord.hash,
+        seal_signature: sealSignature,
+      };
+      const allSessions = readJson<SessionSeal[]>(SESSIONS_FILE, []);
+      allSessions.push(seal);
+      writeJson(SESSIONS_FILE, allSessions);
+    }
   } catch { /* skip individual file errors */ }
 }
 
@@ -196,6 +204,45 @@ function sealOrphanedSessions(): void {
 function isSessionAlreadySealed(session: SessionState): boolean {
   const activePath = join(ACTIVE_DIR, `${session.sessionId}.jsonl`);
   return !existsSync(activePath);
+}
+
+/** Check whether a session_id already has an entry in sessions.json. Prevents duplicates. */
+function isSessionInIndex(sessionId: string): boolean {
+  const allSessions = readJson<SessionSeal[]>(SESSIONS_FILE, []);
+  return allSessions.some((s) => s.session_id === sessionId);
+}
+
+/** Score a session seal by data richness — higher = more complete. */
+function sealRichness(s: SessionSeal): number {
+  let score = 0;
+  if (s.title) score += 10;
+  if (s.private_title) score += 10;
+  if (s.conversation_id) score += 20;
+  if (s.evaluation) score += 20;
+  if (s.languages && s.languages.length > 0) score += 5;
+  if (s.files_touched > 0) score += 5;
+  if (s.project && !['untitled', 'mcp', 'unknown'].includes(s.project)) score += 5;
+  return score;
+}
+
+/** Deduplicate sessions.json, keeping the richest entry per session_id. */
+function deduplicateSessionsIndex(): void {
+  const allSessions = readJson<SessionSeal[]>(SESSIONS_FILE, []);
+  if (allSessions.length === 0) return;
+
+  const seen = new Map<string, SessionSeal>();
+  for (const s of allSessions) {
+    const existing = seen.get(s.session_id);
+    if (!existing || sealRichness(s) > sealRichness(existing)) {
+      seen.set(s.session_id, s);
+    }
+  }
+
+  const deduped = [...seen.values()];
+  if (deduped.length < allSessions.length) {
+    console.log(`Deduplicated sessions.json: ${allSessions.length} → ${deduped.length} entries`);
+    writeJson(SESSIONS_FILE, deduped);
+  }
 }
 
 function autoSealSession(active: ActiveSession): void {
@@ -256,29 +303,31 @@ function autoSealSession(active: ActiveSession): void {
     // If rename fails, file stays in active/
   }
 
-  // Append seal to sessions index
-  const chainStartHash = session.chainTipHash === 'GENESIS' ? 'GENESIS' : session.chainTipHash;
-  const seal: SessionSeal = {
-    session_id: session.sessionId,
-    conversation_id: session.conversationId,
-    conversation_index: session.conversationIndex,
-    client: session.clientName,
-    task_type: session.sessionTaskType,
-    languages: [],
-    files_touched: 0,
-    started_at: new Date(session.sessionStartTime).toISOString(),
-    ended_at: now,
-    duration_seconds: duration,
-    heartbeat_count: session.heartbeatCount,
-    record_count: session.sessionRecordCount,
-    chain_start_hash: chainStartHash,
-    chain_end_hash: endRecord.hash,
-    seal_signature: sealSignature,
-  };
+  // Append seal to sessions index (skip if already present — prevents duplicates)
+  if (!isSessionInIndex(session.sessionId)) {
+    const chainStartHash = session.chainTipHash === 'GENESIS' ? 'GENESIS' : session.chainTipHash;
+    const seal: SessionSeal = {
+      session_id: session.sessionId,
+      conversation_id: session.conversationId,
+      conversation_index: session.conversationIndex,
+      client: session.clientName,
+      task_type: session.sessionTaskType,
+      languages: [],
+      files_touched: 0,
+      started_at: new Date(session.sessionStartTime).toISOString(),
+      ended_at: now,
+      duration_seconds: duration,
+      heartbeat_count: session.heartbeatCount,
+      record_count: session.sessionRecordCount,
+      chain_start_hash: chainStartHash,
+      chain_end_hash: endRecord.hash,
+      seal_signature: sealSignature,
+    };
 
-  const allSessions = readJson<SessionSeal[]>(SESSIONS_FILE, []);
-  allSessions.push(seal);
-  writeJson(SESSIONS_FILE, allSessions);
+    const allSessions = readJson<SessionSeal[]>(SESSIONS_FILE, []);
+    allSessions.push(seal);
+    writeJson(SESSIONS_FILE, allSessions);
+  }
 }
 
 /**
@@ -373,6 +422,9 @@ export async function startDaemon(port?: number): Promise<void> {
       daemonSigningKey = result.signingKey;
     }
   } catch { /* signing not available for orphan sealing */ }
+
+  // Deduplicate sessions.json on startup (keeps richest entry per session_id)
+  deduplicateSessionsIndex();
 
   // Seal any orphaned sessions left from a previous daemon crash/restart
   sealOrphanedSessions();

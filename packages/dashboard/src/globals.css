@@ -1,28 +1,65 @@
 @import "tailwindcss";
 
+:root {
+  /* Dark theme (default) */
+  --bg-base: #09090b;
+  --bg-surface-1: #18181b;
+  --bg-surface-2: #27272a;
+  --bg-surface-3: #3f3f46;
+  --text-primary: #fafafa;
+  --text-secondary: #a1a1aa;
+  --text-muted: #71717a;
+  --accent: #6366f1;
+  --accent-bright: #818cf8;
+  --accent-dim: #3730a3;
+  --border: #27272a;
+  --border-accent: rgba(99, 102, 241, 0.2);
+  --glass-bg: rgba(24, 24, 27, 0.7);
+  --glass-border: rgba(255, 255, 255, 0.05);
+}
+
+@media (prefers-color-scheme: light) {
+  :root {
+    --bg-base: #ffffff;
+    --bg-surface-1: #f4f4f5;
+    --bg-surface-2: #e4e4e7;
+    --bg-surface-3: #d4d4d8;
+    --text-primary: #09090b;
+    --text-secondary: #52525b;
+    --text-muted: #71717a;
+    --accent: #4f46e5;
+    --accent-bright: #6366f1;
+    --accent-dim: #e0e7ff;
+    --border: #e4e4e7;
+    --border-accent: rgba(79, 70, 229, 0.1);
+    --glass-bg: rgba(255, 255, 255, 0.7);
+    --glass-border: rgba(0, 0, 0, 0.05);
+  }
+}
+
 @theme {
   --font-mono: "Geist Mono", "JetBrains Mono", "SF Mono", "Fira Code", ui-monospace, monospace;
   --font-body: "Inter", system-ui, -apple-system, sans-serif;
 
-  /* Backgrounds - Zinc-based dark theme */
-  --color-bg-base: #09090b;
-  --color-bg-surface-1: #18181b;
-  --color-bg-surface-2: #27272a;
-  --color-bg-surface-3: #3f3f46;
+  /* Backgrounds */
+  --color-bg-base: var(--bg-base);
+  --color-bg-surface-1: var(--bg-surface-1);
+  --color-bg-surface-2: var(--bg-surface-2);
+  --color-bg-surface-3: var(--bg-surface-3);
 
   /* Text */
-  --color-text-primary: #fafafa;
-  --color-text-secondary: #a1a1aa;
-  --color-text-muted: #71717a;
+  --color-text-primary: var(--text-primary);
+  --color-text-secondary: var(--text-secondary);
+  --color-text-muted: var(--text-muted);
 
-  /* Accent - Indigo/Emerald */
-  --color-accent: #6366f1;
-  --color-accent-bright: #818cf8;
-  --color-accent-dim: #3730a3;
+  /* Accent */
+  --color-accent: var(--accent);
+  --color-accent-bright: var(--accent-bright);
+  --color-accent-dim: var(--accent-dim);
 
   /* Borders */
-  --color-border: #27272a;
-  --color-border-accent: rgba(99, 102, 241, 0.2);
+  --color-border: var(--border);
+  --color-border-accent: var(--border-accent);
 
   /* Semantic */
   --color-success: #10b981;
@@ -75,9 +112,9 @@ body {
 }
 
 .glass-card {
-  background: rgba(24, 24, 27, 0.7);
+  background: var(--glass-bg);
   backdrop-filter: blur(12px);
-  border: 1px solid rgba(255, 255, 255, 0.05);
+  border: 1px solid var(--glass-border);
   box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06);
 }
 

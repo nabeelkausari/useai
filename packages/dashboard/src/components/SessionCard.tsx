@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ChevronDown, Clock, Lock, Zap } from 'lucide-react';
+import { ChevronDown, Clock, Lock, Zap, Shield, Eye, EyeOff } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import type { SessionSeal, Milestone } from '../lib/api';
 import { TOOL_COLORS, TOOL_INITIALS, CATEGORY_COLORS, TOOL_DISPLAY_NAMES } from '../lib/constants';
@@ -30,19 +30,19 @@ function fmtMinutes(mins: number): string {
 }
 
 const BADGE_CLASSES: Record<string, string> = {
-  feature: 'bg-success/10 text-success border-success/20',
-  bugfix: 'bg-error/10 text-error border-error/20',
-  refactor: 'bg-purple/10 text-purple border-purple/20',
-  test: 'bg-blue/10 text-blue border-blue/20',
-  docs: 'bg-accent/10 text-accent border-accent/20',
-  setup: 'bg-text-muted/10 text-text-muted border-text-muted/20',
-  deployment: 'bg-emerald/10 text-emerald border-emerald/20',
+  feature: 'bg-success/15 text-success border-success/30',
+  bugfix: 'bg-error/15 text-error border-error/30',
+  refactor: 'bg-purple/15 text-purple border-purple/30',
+  test: 'bg-blue/15 text-blue border-blue/30',
+  docs: 'bg-accent/15 text-accent border-accent/30',
+  setup: 'bg-text-muted/15 text-text-muted border-text-muted/20',
+  deployment: 'bg-emerald/15 text-emerald border-emerald/30',
 };
 
 function CategoryBadge({ category }: { category: string }) {
   const cls = BADGE_CLASSES[category] ?? 'bg-bg-surface-2 text-text-secondary border-border';
   return (
-    <span className={`text-[10px] px-2 py-0.5 rounded-full border font-medium uppercase tracking-wider ${cls}`}>
+    <span className={`text-[10px] px-1.5 py-0.5 rounded-full border font-bold uppercase tracking-wider ${cls}`}>
       {category}
     </span>
   );
@@ -52,126 +52,149 @@ interface SessionCardProps {
   session: SessionSeal;
   milestones: Milestone[];
   defaultExpanded?: boolean;
+  externalShowPublic?: boolean;
 }
 
-export function SessionCard({ session, milestones, defaultExpanded = false }: SessionCardProps) {
+export function SessionCard({ session, milestones, defaultExpanded = false, externalShowPublic }: SessionCardProps) {
   const [expanded, setExpanded] = useState(defaultExpanded);
+  const [internalShowPublic, setInternalShowPublic] = useState(false);
+  const showPublic = externalShowPublic ?? internalShowPublic;
+  const setShowPublic = setInternalShowPublic;
   const color = TOOL_COLORS[session.client] ?? '#91919a';
   const initials = TOOL_INITIALS[session.client] ?? session.client.slice(0, 2).toUpperCase();
   const hasMilestones = milestones.length > 0;
 
-  // Determine display title — priority: session title > project > milestone > fallback
+  // Determine titles
   const UNTITLED_PROJECTS = ['untitled', 'mcp', 'unknown', 'default', 'none', 'null', 'undefined'];
   const rawProject = session.project?.trim() || '';
   const isUntitled = !rawProject || UNTITLED_PROJECTS.includes(rawProject.toLowerCase());
 
   const firstMilestone = milestones[0];
-  let displayTitle = rawProject || 'Untitled Session';
-  let isPrivateTitle = false;
+  
+  let privateTitle = session.private_title || session.title || rawProject || 'Untitled Session';
+  let publicTitle = session.title || (isUntitled && firstMilestone ? firstMilestone.title : rawProject) || 'Untitled Session';
 
-  // 1. Session-level title (from useai_start) takes priority
-  if (session.private_title) {
-    displayTitle = session.private_title;
-    isPrivateTitle = true;
-  } else if (session.title) {
-    displayTitle = session.title;
-  } else if (isUntitled && firstMilestone) {
-    // 2. Fall back to first milestone title
-    displayTitle = firstMilestone.private_title || firstMilestone.title;
-    isPrivateTitle = !!firstMilestone.private_title;
-  } else if (isUntitled && !firstMilestone) {
-    // 3. Last resort: Client + Task Type (e.g. "Claude Code Coding")
-    const clientName = TOOL_DISPLAY_NAMES[session.client] ?? session.client;
-    const taskType = session.task_type.charAt(0).toUpperCase() + session.task_type.slice(1);
-    displayTitle = `${clientName} ${taskType}`;
+  if (!session.private_title && isUntitled && firstMilestone?.private_title) {
+    privateTitle = firstMilestone.private_title;
   }
 
+  const hasPrivacyDifference = privateTitle !== publicTitle;
+
   return (
-    <div className={`mb-1.5 rounded-lg border transition-all duration-200 ${
-      expanded ? 'bg-bg-surface-1 border-border-accent' : 'bg-bg-surface-1/30 border-border hover:border-border-accent/50'
+    <div className={`mb-1 rounded-lg border transition-all duration-200 ${
+      expanded ? 'bg-bg-surface-1 border-accent/30 shadow-md' : 'bg-bg-surface-1/30 border-border/50 hover:border-accent/30'
     }`}>
-      <button
-        className="w-full flex items-center gap-3 px-3 py-2 text-left"
-        onClick={() => hasMilestones && setExpanded(!expanded)}
-        style={{ cursor: hasMilestones ? 'pointer' : 'default' }}
-      >
-        {/* Client avatar - Slightly larger than previous compact version */}
-        <div
-          className="w-8 h-8 rounded-md flex items-center justify-center text-[11px] font-bold font-mono flex-shrink-0"
-          style={{ backgroundColor: `${color}15`, color, border: `1px solid ${color}20` }}
+      <div className="flex items-center">
+        <button
+          className="flex-1 flex items-center gap-3 px-3 py-2 text-left min-w-0"
+          onClick={() => hasMilestones && setExpanded(!expanded)}
+          style={{ cursor: hasMilestones ? 'pointer' : 'default' }}
         >
-          {initials}
-        </div>
+          {/* Client avatar */}
+          <div
+            className="w-8 h-8 rounded-lg flex items-center justify-center text-[11px] font-black font-mono flex-shrink-0 shadow-sm"
+            style={{ backgroundColor: `${color}15`, color, border: `1px solid ${color}30` }}
+            title={TOOL_DISPLAY_NAMES[session.client] ?? session.client}
+          >
+            {initials}
+          </div>
 
-        <div className="flex-1 min-w-0">
-          <div className="flex items-center gap-2">
-            {isPrivateTitle && (
-              <Lock className="w-3 h-3 text-accent-dim flex-shrink-0" />
-            )}
-            <span className="text-sm font-bold truncate text-text-primary">
-              {displayTitle}
-            </span>
-            <span className="text-[10px] text-text-muted font-mono bg-bg-surface-2 px-1.5 rounded uppercase tracking-tighter">
-              {session.client}
-            </span>
-            {session.evaluation && (
-              <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded border ${
-                session.evaluation.task_outcome === 'completed'
-                  ? 'bg-success/10 text-success border-success/20'
-                  : session.evaluation.task_outcome === 'partial'
-                  ? 'bg-accent/10 text-accent border-accent/20'
-                  : 'bg-error/10 text-error border-error/20'
-              }`}>
-                {session.evaluation.task_outcome === 'completed' ? '✓' : session.evaluation.task_outcome === 'partial' ? '~' : '✗'}
+          <div className="flex-1 min-w-0">
+            <div className="flex items-center gap-2 mb-0.5">
+              <div className="flex items-center gap-1.5 min-w-0">
+                <AnimatePresence mode="wait">
+                  <motion.div
+                    key={showPublic ? 'public' : 'private'}
+                    initial={{ opacity: 0, x: -5 }}
+                    animate={{ opacity: 1, x: 0 }}
+                    exit={{ opacity: 0, x: 5 }}
+                    transition={{ duration: 0.1 }}
+                    className="flex items-center gap-1.5 min-w-0"
+                  >
+                    {showPublic ? (
+                      <Shield className="w-3 h-3 text-success/60 flex-shrink-0" />
+                    ) : (
+                      <Lock className="w-3 h-3 text-accent/60 flex-shrink-0" />
+                    )}
+                    <span className="text-sm font-bold truncate text-text-primary tracking-tight">
+                      {showPublic ? publicTitle : privateTitle}
+                    </span>
+                  </motion.div>
+                </AnimatePresence>
+              </div>
+
+              <span className="text-[9px] font-bold text-text-muted font-mono bg-bg-surface-2/60 px-1.5 rounded uppercase tracking-tighter border border-border/30 flex-shrink-0">
+                {session.client}
               </span>
-            )}
-          </div>
-          
-          <div className="flex items-center gap-3 text-xs text-text-muted font-medium mt-0.5">
-            <span className="flex items-center gap-1">
-              <Clock className="w-3.5 h-3.5 opacity-70" />
-              {formatDuration(session.duration_seconds)}
-            </span>
-            {session.duration_seconds >= 900 && (() => {
-              const expected = Math.floor(session.duration_seconds / 900);
-              const focus = expected > 0 ? Math.min(session.heartbeat_count / expected, 1) : 0;
-              const focusColor = focus >= 0.8 ? 'text-success' : focus >= 0.5 ? 'text-accent' : 'text-text-muted';
-              return (
-                <span className={`flex items-center gap-0.5 text-[10px] font-mono ${focusColor}`} title={`Focus: ${Math.round(focus * 100)}%`}>
-                  <Zap className="w-3 h-3" />
-                  {Math.round(focus * 100)}%
+
+              {session.evaluation && (
+                <span className={`text-[9px] font-black px-1.5 py-0.5 rounded border flex-shrink-0 ${
+                  session.evaluation.task_outcome === 'completed'
+                    ? 'bg-success/10 text-success border-success/20'
+                    : session.evaluation.task_outcome === 'partial'
+                    ? 'bg-accent/10 text-accent border-accent/20'
+                    : 'bg-error/10 text-error border-error/20'
+                }`}>
+                  {session.evaluation.task_outcome === 'completed' ? 'DONE' : session.evaluation.task_outcome === 'partial' ? 'PART' : 'FAIL'}
                 </span>
-              );
-            })()}
-            <span className="text-[10px] opacity-60 font-mono">
-              {formatTimeRange(session.started_at, session.ended_at).split(' — ')[0]}
-            </span>
-          </div>
-        </div>
+              )}
+            </div>
+            
+            <div className="flex items-center gap-3 text-[11px] text-text-muted font-semibold">
+              <span className="flex items-center gap-1">
+                <Clock className="w-3 h-3 opacity-60" />
+                {formatDuration(session.duration_seconds)}
+              </span>
+              
+              {session.duration_seconds >= 900 && (() => {
+                const expected = Math.floor(session.duration_seconds / 900);
+                const focus = expected > 0 ? Math.min(session.heartbeat_count / expected, 1) : 0;
+                const focusColor = focus >= 0.8 ? 'text-success' : focus >= 0.5 ? 'text-accent' : 'text-text-muted';
+                return (
+                  <span className={`flex items-center gap-0.5 font-mono ${focusColor}`} title={`Focus: ${Math.round(focus * 100)}%`}>
+                    <Zap className="w-2.5 h-2.5 fill-current opacity-70" />
+                    {Math.round(focus * 100)}%
+                  </span>
+                );
+              })()}
 
-        {/* Minimal Tags */}
-        <div className="hidden sm:flex items-center gap-2 mr-1">
-          {session.languages.length > 0 && (
-            <span className="text-[10px] font-mono text-text-muted/70 bg-bg-surface-2/50 px-1.5 py-0.5 rounded">
-              {session.languages[0]}
-            </span>
+              <span className="opacity-50 font-mono tracking-tight">
+                {formatTimeRange(session.started_at, session.ended_at).split(' — ')[0]}
+              </span>
+            </div>
+          </div>
+        </button>
+
+        {/* Action strip */}
+        <div className="flex items-center px-2 gap-1.5 border-l border-border/30 h-8 self-center">
+          {hasPrivacyDifference && (
+            <button
+              onClick={(e) => {
+                e.stopPropagation();
+                setShowPublic(!showPublic);
+              }}
+              className={`p-1.5 rounded-lg transition-all ${
+                showPublic ? 'bg-success/10 text-success' : 'text-text-muted hover:bg-bg-surface-2'
+              }`}
+              title={showPublic ? "Public Mode" : "Private Mode"}
+            >
+              {showPublic ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
+            </button>
           )}
+
           {hasMilestones && (
-            <span className="text-[10px] font-bold text-accent/80 bg-accent/5 px-2 py-0.5 rounded border border-accent/10">
-              {milestones.length}
-            </span>
+            <button
+              onClick={() => setExpanded(!expanded)}
+              className={`p-1.5 rounded-lg transition-all ${
+                expanded ? 'text-accent bg-accent/5' : 'text-text-muted hover:bg-bg-surface-2'
+              }`}
+            >
+              <ChevronDown className={`w-4 h-4 transition-transform duration-200 ${expanded ? 'rotate-180' : ''}`} />
+            </button>
           )}
         </div>
+      </div>
 
-        {/* Compact Chevron */}
-        {hasMilestones && (
-          <div className={`transition-transform duration-200 ${expanded ? 'rotate-180 text-accent' : 'text-text-muted'}`}>
-            <ChevronDown className="w-4 h-4" />
-          </div>
-        )}
-      </button>
-
-      {/* Condensed expanded milestones */}
       <AnimatePresence>
         {expanded && hasMilestones && (
           <motion.div 
@@ -182,43 +205,47 @@ export function SessionCard({ session, milestones, defaultExpanded = false }: Se
             className="overflow-hidden"
           >
             <div className="px-3 pb-3 pt-1 space-y-1">
-              <div className="h-px bg-border/30 mb-2 mx-1" />
+              <div className="h-px bg-border/20 mb-2 mx-1" />
+              
               {session.evaluation && (
-                <div className="flex items-center gap-3 px-2 py-1.5 text-[10px] text-text-muted font-mono">
-                  <span>prompt: {session.evaluation.prompt_quality}/5</span>
-                  <span>context: {session.evaluation.context_provided}/5</span>
-                  <span>scope: {session.evaluation.scope_quality}/5</span>
-                  <span>turns: {session.evaluation.iteration_count}</span>
+                <div className="flex items-center gap-3 px-2 py-1 text-[9px] text-text-muted font-mono bg-bg-surface-2/30 rounded-md mb-2">
+                  <span>P: {session.evaluation.prompt_quality}/5</span>
+                  <span>C: {session.evaluation.context_provided}/5</span>
+                  <span>S: {session.evaluation.scope_quality}/5</span>
+                  <span>T: {session.evaluation.iteration_count}</span>
                 </div>
               )}
-              {milestones.map((m) => {
-                const hasPrivate = !!m.private_title;
-                const displayTitle = hasPrivate ? m.private_title : m.title;
-                const dur = fmtMinutes(m.duration_minutes);
 
-                return (
-                  <div
-                    key={m.id}
-                    className="group flex items-center gap-3 p-1.5 rounded-md hover:bg-bg-surface-2/40 transition-colors"
-                  >
+              <div className="space-y-0.5">
+                {milestones.map((m) => {
+                  const hasPrivate = !!m.private_title;
+                  const displayTitle = (showPublic ? m.title : (m.private_title || m.title));
+                  const dur = fmtMinutes(m.duration_minutes);
+
+                  return (
                     <div
-                      className="w-1.5 h-1.5 rounded-full flex-shrink-0"
-                      style={{ backgroundColor: CATEGORY_COLORS[m.category] ?? '#9c9588' }}
-                    />
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-center gap-1.5">
-                        <span className="text-xs font-medium text-text-secondary group-hover:text-text-primary truncate">
-                          {displayTitle}
-                        </span>
-                        <CategoryBadge category={m.category} />
+                      key={m.id}
+                      className="group flex items-center gap-2 p-1.5 rounded-md hover:bg-bg-surface-2/40 transition-colors"
+                    >
+                      <div
+                        className="w-1.5 h-1.5 rounded-full flex-shrink-0"
+                        style={{ backgroundColor: CATEGORY_COLORS[m.category] ?? '#9c9588' }}
+                      />
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center gap-2">
+                          <span className="text-xs font-medium text-text-secondary group-hover:text-text-primary truncate">
+                            {displayTitle}
+                          </span>
+                          <CategoryBadge category={m.category} />
+                        </div>
                       </div>
+                      {dur && (
+                        <span className="text-[10px] text-text-muted font-mono">{dur}</span>
+                      )}
                     </div>
-                    {dur && (
-                      <span className="text-[10px] text-text-muted font-mono">{dur}</span>
-                    )}
-                  </div>
-                );
-              })}
+                  );
+                })}
+              </div>
             </div>
           </motion.div>
         )}
