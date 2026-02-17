@@ -187,7 +187,7 @@ export function App() {
 
   return (
     <div className="min-h-screen bg-bg-base selection:bg-accent/30 selection:text-text-primary">
-      <div className="max-w-[1000px] mx-auto px-6 py-6">
+      <div className="max-w-[1000px] mx-auto px-6 pb-6">
         <Header health={health} timeContextLabel={timeContextLabel} activeTab={activeTab} onTabChange={setActiveTab} />
 
         <div className="space-y-1">

@@ -30,7 +30,7 @@ interface HeaderProps {
 
 export function Header({ health, timeContextLabel, activeTab, onTabChange }: HeaderProps) {
   return (
-    <div className="relative flex items-center justify-between mb-4">
+    <div className="sticky top-0 z-50 relative flex items-center justify-between mb-4 py-3 -mx-6 px-6 bg-bg-base/80 backdrop-blur-md border-b border-transparent" style={{ borderImage: 'linear-gradient(to right, transparent, var(--border), transparent) 1' }}>
       <div className="flex items-center gap-3">
         <UseAILogo className="h-6" />
       </div>
