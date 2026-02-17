@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { ChevronDown, Lock, Shield, Eye, EyeOff, FolderKanban } from 'lucide-react';
+import { ChevronDown, Clock, Lock, Shield, Eye, EyeOff, Flag, FolderKanban } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import type { SessionSeal, Milestone } from '../lib/api';
 import type { Filters } from '../store';
@@ -16,6 +16,21 @@ function formatDuration(seconds: number): string {
   const h = Math.floor(mins / 60);
   const m = mins % 60;
   return m > 0 ? `${h}h ${m}m` : `${h}h`;
+}
+
+function formatTime(iso: string): string {
+  return new Date(iso).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', hour12: true });
+}
+
+function ScoreBar({ score }: { score: number }) {
+  const pct = (score / 5) * 100;
+  const colorClass = score >= 4 ? 'bg-success' : score >= 3 ? 'bg-accent' : 'bg-error';
+  const trackClass = score >= 4 ? 'bg-success/15' : score >= 3 ? 'bg-accent/15' : 'bg-error/15';
+  return (
+    <span className={`w-7 h-[4px] rounded-full ${trackClass} flex-shrink-0 overflow-hidden`} title={`Quality: ${score.toFixed(1)}/5`}>
+      <span className={`block h-full rounded-full ${colorClass}`} style={{ width: `${pct}%` }} />
+    </span>
+  );
 }
 
 function ConversationCard({ group, defaultExpanded, globalShowPublic, onDeleteSession, onDeleteMilestone, onDeleteConversation }: { group: ConversationGroup; defaultExpanded: boolean; globalShowPublic?: boolean; onDeleteSession?: (id: string) => void; onDeleteMilestone?: (id: string) => void; onDeleteConversation?: (id: string) => void }) {
@@ -45,6 +60,7 @@ function ConversationCard({ group, defaultExpanded, globalShowPublic, onDeleteSe
   const initials = TOOL_INITIALS[client] ?? client.slice(0, 2).toUpperCase();
   const iconPath = TOOL_ICONS[client];
   const agg = group.aggregateEval;
+  const avgScore = agg ? (agg.prompt_quality + agg.context_provided + agg.scope_quality + agg.independence_level) / 4 : 0;
 
   // Determine conversation titles from first session
   const firstSession = group.sessions[0]!.session;
@@ -58,11 +74,13 @@ function ConversationCard({ group, defaultExpanded, globalShowPublic, onDeleteSe
   const hasProject = !!convProject && !UNTITLED_PROJECTS.includes(convProject.toLowerCase());
 
   return (
-    <div className="group/conv rounded-lg border border-accent/20 bg-bg-surface-1/20 overflow-hidden">
+    <div className={`group/conv mb-1 rounded-lg border transition-all duration-200 ${
+      expanded ? 'bg-bg-surface-1 border-accent/30 shadow-md' : 'bg-bg-surface-1/30 border-border/50 hover:border-accent/30'
+    }`}>
       {/* Conversation header */}
       <div className="flex items-center">
         <button
-          className="flex-1 flex items-center gap-3 px-3 py-2 text-left hover:bg-bg-surface-1/40 transition-colors min-w-0"
+          className="flex-1 flex items-center gap-3 px-3 py-2 text-left min-w-0"
           onClick={() => setExpanded(!expanded)}
         >
           <div
@@ -91,7 +109,7 @@ function ConversationCard({ group, defaultExpanded, globalShowPublic, onDeleteSe
           </div>
 
           <div className="flex-1 min-w-0">
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 mb-0.5">
               <div className="flex items-center gap-1.5 min-w-0">
                 <AnimatePresence mode="wait">
                   <motion.div
@@ -107,43 +125,44 @@ function ConversationCard({ group, defaultExpanded, globalShowPublic, onDeleteSe
                     ) : (
                       <Lock className="w-3 h-3 text-accent/60 flex-shrink-0" />
                     )}
-                    <span className="text-sm font-bold truncate text-text-primary">
+                    <span className="text-sm font-bold truncate text-text-primary tracking-tight">
                       {showPublic ? publicConvTitle : privateConvTitle}
                     </span>
                   </motion.div>
                 </AnimatePresence>
               </div>
+
               <span className="text-[10px] font-bold text-accent/80 bg-accent/5 px-1.5 py-0.5 rounded border border-accent/10 flex-shrink-0">
                 {group.sessions.length} prompts
               </span>
-              {agg && (
-                <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded border flex-shrink-0 ${
-                  (agg.outcomes['completed'] ?? 0) === agg.session_count
-                    ? 'bg-success/10 text-success border-success/20'
-                    : (agg.outcomes['completed'] ?? 0) > 0
-                    ? 'bg-accent/10 text-accent border-accent/20'
-                    : 'bg-error/10 text-error border-error/20'
-                }`}>
-                  {(agg.outcomes['completed'] ?? 0)}/{agg.session_count}
-                </span>
-              )}
+
             </div>
-            <div className="flex items-center gap-3 text-xs text-text-muted font-medium mt-0.5">
-              <span className="font-mono">{formatDuration(group.totalDuration)}</span>
+
+            <div className="flex items-center gap-3 text-[11px] text-text-muted font-semibold">
+              <span className="flex items-center gap-1">
+                <Clock className="w-3 h-3 opacity-60" />
+                {formatDuration(group.totalDuration)}
+              </span>
+
+              <span className="opacity-50 font-mono tracking-tight">
+                {formatTime(group.startedAt)}
+              </span>
+
               {!showPublic && hasProject && (
-                <span className="flex items-center gap-0.5 text-[11px] text-text-muted/70" title={`Project: ${convProject}`}>
+                <span className="flex items-center gap-0.5 text-text-muted/70" title={`Project: ${convProject}`}>
                   <FolderKanban className="w-2.5 h-2.5 opacity-60" />
                   <span className="max-w-[100px] truncate">{convProject}</span>
                 </span>
               )}
+
               {group.totalMilestones > 0 && (
-                <span className="text-[10px] text-accent/70">{group.totalMilestones} milestone{group.totalMilestones !== 1 ? 's' : ''}</span>
-              )}
-              {agg && (
-                <span className="text-[10px] font-mono text-text-muted/60">
-                  avg prompt: {agg.prompt_quality}/5
+                <span className="flex items-center gap-0.5" title={`${group.totalMilestones} milestone${group.totalMilestones !== 1 ? 's' : ''}`}>
+                  <Flag className="w-2.5 h-2.5 opacity-60" />
+                  {group.totalMilestones}
                 </span>
               )}
+
+              {agg && <ScoreBar score={avgScore} />}
             </div>
           </div>
         </button>
@@ -268,7 +287,7 @@ export function SessionList({ sessions, milestones, filters, globalShowPublic, o
         <ConversationCard
           key={conv.conversationId ?? conv.sessions[0]!.session.session_id}
           group={conv}
-          defaultExpanded={i === 0}
+          defaultExpanded={false}
           globalShowPublic={globalShowPublic}
           onDeleteSession={onDeleteSession}
           onDeleteMilestone={onDeleteMilestone}

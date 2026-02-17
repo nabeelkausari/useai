@@ -224,23 +224,6 @@ export function SessionCard({ session, milestones, defaultExpanded = false, exte
                 </AnimatePresence>
               </div>
 
-              {!hideClientAvatar && (
-                <span className="text-[9px] font-bold text-text-muted font-mono bg-bg-surface-2/60 px-1.5 rounded uppercase tracking-tighter border border-border/30 flex-shrink-0">
-                  {TOOL_DISPLAY_NAMES[client] ?? client}
-                </span>
-              )}
-
-              {session.evaluation && (
-                <span className={`text-[9px] font-black px-1.5 py-0.5 rounded border flex-shrink-0 ${
-                  session.evaluation.task_outcome === 'completed'
-                    ? 'bg-success/10 text-success border-success/20'
-                    : session.evaluation.task_outcome === 'partial'
-                    ? 'bg-accent/10 text-accent border-accent/20'
-                    : 'bg-error/10 text-error border-error/20'
-                }`}>
-                  {session.evaluation.task_outcome === 'completed' ? 'DONE' : session.evaluation.task_outcome === 'partial' ? 'PART' : 'FAIL'}
-                </span>
-              )}
             </div>
             
             <div className="flex items-center gap-3 text-[11px] text-text-muted font-semibold">
