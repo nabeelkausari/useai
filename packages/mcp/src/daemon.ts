@@ -9,7 +9,6 @@ import { isInitializeRequest } from '@modelcontextprotocol/sdk/types.js';
 
 import {
   VERSION,
-  DATA_DIR,
   ACTIVE_DIR,
   SEALED_DIR,
   SESSIONS_FILE,
@@ -32,6 +31,7 @@ import {
 import type { SessionSeal, SessionEvaluation, ChainRecord, Keystore, Milestone, LocalConfig } from '@useai/shared';
 import { SessionState } from './session-state.js';
 import { registerTools } from './register-tools.js';
+import { readMcpMap, removeMcpMapping, removeMcpMappingByUseaiId } from './mcp-map.js';
 import { getDashboardHtml } from './dashboard/html.js';
 import {
   handleLocalStats,
@@ -62,45 +62,6 @@ const sessions = new Map<string, ActiveSession>();
 
 // Daemon-level signing key for orphan sealing
 let daemonSigningKey: KeyObject | null = null;
-
-// ── MCP Session → UseAI Session Mapping ─────────────────────────────────────────
-
-const MCP_MAP_FILE = join(DATA_DIR, 'mcp-map.json');
-
-type McpMap = Record<string, string>; // mcpSessionId → useaiSessionId
-
-function readMcpMap(): McpMap {
-  return readJson<McpMap>(MCP_MAP_FILE, {});
-}
-
-export function writeMcpMapping(mcpSessionId: string | null, useaiSessionId: string): void {
-  if (!mcpSessionId) return;
-  const map = readMcpMap();
-  map[mcpSessionId] = useaiSessionId;
-  writeJson(MCP_MAP_FILE, map);
-}
-
-export function removeMcpMapping(mcpSessionId: string | null): void {
-  if (!mcpSessionId) return;
-  const map = readMcpMap();
-  if (mcpSessionId in map) {
-    delete map[mcpSessionId];
-    writeJson(MCP_MAP_FILE, map);
-  }
-}
-
-/** Remove all MCP map entries pointing to the given UseAI session ID. */
-function removeMcpMappingByUseaiId(useaiSessionId: string): void {
-  const map = readMcpMap();
-  let changed = false;
-  for (const [mcpId, sessionId] of Object.entries(map)) {
-    if (sessionId === useaiSessionId) {
-      delete map[mcpId];
-      changed = true;
-    }
-  }
-  if (changed) writeJson(MCP_MAP_FILE, map);
-}
 
 // ── Orphan Recovery ─────────────────────────────────────────────────────────────
 
@@ -474,6 +435,222 @@ function parseBody(req: IncomingMessage): Promise<unknown> {
   });
 }
 
+// ── Stale session recovery ──────────────────────────────────────────────────────
+
+/**
+ * Attempt to recover a `useai_end` call for a stale MCP session.
+ * When the daemon restarts, in-memory MCP sessions are lost, but the chain
+ * file in active/ and the mcp-map.json mapping survive on disk. We reconstruct
+ * enough state to seal the session with the real evaluation/milestones data.
+ *
+ * Returns true if recovery was handled (response sent), false otherwise.
+ */
+function tryRecoverEndSession(
+  staleMcpSessionId: string,
+  body: unknown,
+  res: ServerResponse,
+): boolean {
+  try {
+    // Parse JSON-RPC to check if this is a useai_end tool call
+    const rpc = body as { jsonrpc?: string; method?: string; params?: { name?: string; arguments?: Record<string, unknown> }; id?: unknown };
+    if (rpc?.method !== 'tools/call' || rpc?.params?.name !== 'useai_end') return false;
+
+    const args = rpc.params?.arguments ?? {};
+    const rpcId = rpc.id;
+
+    // Look up UseAI session ID from the MCP mapping
+    const map = readMcpMap();
+    const useaiSessionId = map[staleMcpSessionId];
+    if (!useaiSessionId) return false;
+
+    // Check chain file exists
+    const chainPath = join(ACTIVE_DIR, `${useaiSessionId}.jsonl`);
+    if (!existsSync(chainPath)) return false;
+
+    const content = readFileSync(chainPath, 'utf-8').trim();
+    if (!content) return false;
+
+    const lines = content.split('\n').filter(Boolean);
+    if (lines.length === 0) return false;
+
+    const firstRecord = JSON.parse(lines[0]!) as ChainRecord;
+    const lastRecord = JSON.parse(lines[lines.length - 1]!) as ChainRecord;
+
+    // Already sealed — nothing to recover
+    if (lastRecord.type === 'session_end' || lastRecord.type === 'session_seal') return false;
+
+    // Extract metadata from the chain
+    const startData = firstRecord.data;
+    const client = (startData['client'] as string) ?? 'unknown';
+    const startTime = firstRecord.timestamp;
+    const sessionTitle = (startData['title'] as string) ?? undefined;
+    const sessionPrivateTitle = (startData['private_title'] as string) ?? undefined;
+    const sessionProject = (startData['project'] as string) ?? undefined;
+    const convId = (startData['conversation_id'] as string) ?? undefined;
+    const convIdx = (startData['conversation_index'] as number) ?? undefined;
+
+    // Count heartbeats
+    let heartbeatCount = 0;
+    for (const line of lines) {
+      try {
+        if ((JSON.parse(line) as ChainRecord).type === 'heartbeat') heartbeatCount++;
+      } catch { /* skip */ }
+    }
+
+    let chainTip = lastRecord.hash;
+    const duration = Math.round((Date.now() - new Date(startTime).getTime()) / 1000);
+    const now = new Date().toISOString();
+    let recordCount = lines.length;
+
+    // Extract useai_end arguments
+    const taskType = (args['task_type'] as string) ?? (startData['task_type'] as string) ?? 'coding';
+    const languages = (args['languages'] as string[]) ?? [];
+    const filesTouched = (args['files_touched_count'] as number) ?? 0;
+    const milestonesInput = args['milestones'] as Array<{ title: string; private_title?: string; category: string; complexity?: string }> | undefined;
+    const evaluation = args['evaluation'] as SessionEvaluation | undefined;
+
+    // Process milestones (same logic as register-tools.ts)
+    let milestoneCount = 0;
+    if (milestonesInput && milestonesInput.length > 0) {
+      const config = readJson<LocalConfig>(CONFIG_FILE, { milestone_tracking: true, auto_sync: true });
+      if (config.milestone_tracking) {
+        const durationMinutes = Math.round(duration / 60);
+        const allMilestones = readJson<Milestone[]>(MILESTONES_FILE, []);
+
+        for (const m of milestonesInput) {
+          const mRecord = buildChainRecord('milestone', useaiSessionId, {
+            title: m.title,
+            private_title: m.private_title,
+            category: m.category,
+            complexity: m.complexity ?? 'medium',
+            duration_minutes: durationMinutes,
+            languages,
+          }, chainTip, daemonSigningKey);
+          appendFileSync(chainPath, JSON.stringify(mRecord) + '\n');
+          chainTip = mRecord.hash;
+          recordCount++;
+
+          const milestone: Milestone = {
+            id: `m_${randomUUID().slice(0, 8)}`,
+            session_id: useaiSessionId,
+            title: m.title,
+            private_title: m.private_title,
+            project: sessionProject,
+            category: m.category as Milestone['category'],
+            complexity: (m.complexity ?? 'medium') as Milestone['complexity'],
+            duration_minutes: durationMinutes,
+            languages,
+            client,
+            created_at: now,
+            published: false,
+            published_at: null,
+            chain_hash: mRecord.hash,
+          };
+          allMilestones.push(milestone);
+          milestoneCount++;
+        }
+
+        writeJson(MILESTONES_FILE, allMilestones);
+      }
+    }
+
+    // Append session_end
+    const endRecord = buildChainRecord('session_end', useaiSessionId, {
+      duration_seconds: duration,
+      task_type: taskType,
+      languages,
+      files_touched: filesTouched,
+      heartbeat_count: heartbeatCount,
+      recovered: true,
+      ...(evaluation ? { evaluation } : {}),
+    }, chainTip, daemonSigningKey);
+    appendFileSync(chainPath, JSON.stringify(endRecord) + '\n');
+    recordCount++;
+
+    // Create and append session_seal
+    const sealData = JSON.stringify({
+      session_id: useaiSessionId,
+      conversation_id: convId,
+      conversation_index: convIdx,
+      client,
+      task_type: taskType,
+      languages,
+      files_touched: filesTouched,
+      project: sessionProject,
+      title: sessionTitle,
+      private_title: sessionPrivateTitle,
+      evaluation: evaluation ?? undefined,
+      started_at: startTime,
+      ended_at: now,
+      duration_seconds: duration,
+      heartbeat_count: heartbeatCount,
+      record_count: recordCount + 1, // +1 for the seal record itself
+      chain_end_hash: endRecord.hash,
+    });
+
+    const sealSignature = signHash(
+      createHash('sha256').update(sealData).digest('hex'),
+      daemonSigningKey,
+    );
+
+    const sealRecord = buildChainRecord('session_seal', useaiSessionId, {
+      seal: sealData,
+      seal_signature: sealSignature,
+      recovered: true,
+    }, endRecord.hash, daemonSigningKey);
+    appendFileSync(chainPath, JSON.stringify(sealRecord) + '\n');
+
+    // Move to sealed/
+    try { renameSync(chainPath, join(SEALED_DIR, `${useaiSessionId}.jsonl`)); } catch { /* ignore */ }
+
+    // Upsert seal into sessions index
+    const seal: SessionSeal = {
+      session_id: useaiSessionId,
+      conversation_id: convId,
+      conversation_index: convIdx,
+      client,
+      task_type: taskType,
+      languages,
+      files_touched: filesTouched,
+      project: sessionProject,
+      title: sessionTitle,
+      private_title: sessionPrivateTitle,
+      evaluation: evaluation ?? undefined,
+      started_at: startTime,
+      ended_at: now,
+      duration_seconds: duration,
+      heartbeat_count: heartbeatCount,
+      record_count: recordCount + 1,
+      chain_start_hash: firstRecord.prev_hash,
+      chain_end_hash: endRecord.hash,
+      seal_signature: sealSignature,
+    };
+    upsertSessionSeal(seal);
+
+    // Clean up MCP mapping
+    removeMcpMapping(staleMcpSessionId);
+
+    // Return JSON-RPC success response
+    const durationMin = Math.round(duration / 60);
+    const responseText = `Session ended (recovered): ${durationMin}m ${taskType}` +
+      (milestoneCount > 0 ? ` · ${milestoneCount} milestone${milestoneCount > 1 ? 's' : ''} recorded` : '') +
+      (evaluation ? ` · eval: ${evaluation.task_outcome}` : '');
+
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({
+      jsonrpc: '2.0',
+      result: { content: [{ type: 'text', text: responseText }] },
+      id: rpcId,
+    }));
+
+    console.log(`Recovered useai_end for stale session ${useaiSessionId.slice(0, 8)} (MCP ${staleMcpSessionId.slice(0, 8)})`);
+    return true;
+  } catch (err) {
+    console.error('Recovery failed:', (err as Error).message);
+    return false;
+  }
+}
+
 // ── EADDRINUSE resilience ──────────────────────────────────────────────────────
 
 async function listenWithRetry(
@@ -662,13 +839,15 @@ export async function startDaemon(port?: number): Promise<void> {
           resetIdleTimer(sid);
           await sessions.get(sid)!.transport.handleRequest(req, res, body);
         } else if (sid && !sessions.has(sid)) {
-          // Stale/unknown session ID — return 404 per MCP spec so client re-initializes
-          res.writeHead(404, { 'Content-Type': 'application/json' });
-          res.end(JSON.stringify({
-            jsonrpc: '2.0',
-            error: { code: -32000, message: 'Session not found' },
-            id: null,
-          }));
+          // Stale/unknown session ID — attempt recovery for useai_end, else 404
+          if (!tryRecoverEndSession(sid, body, res)) {
+            res.writeHead(404, { 'Content-Type': 'application/json' });
+            res.end(JSON.stringify({
+              jsonrpc: '2.0',
+              error: { code: -32000, message: 'Session not found' },
+              id: null,
+            }));
+          }
         } else if (!sid && isInitializeRequest(body)) {
           // New session
           const sessionState = new SessionState();

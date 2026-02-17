@@ -20,6 +20,7 @@ import {
 } from '@useai/shared';
 import type { SessionSeal, SessionEvaluation, Milestone, LocalConfig } from '@useai/shared';
 import type { SessionState } from './session-state.js';
+import { writeMcpMapping, removeMcpMapping } from './mcp-map.js';
 
 // ── Helpers ────────────────────────────────────────────────────────────────────
 
@@ -111,6 +112,9 @@ export function registerTools(server: McpServer, session: SessionState, opts?: R
       if (private_title) chainData.private_title = private_title;
 
       const record = session.appendToChain('session_start', chainData);
+
+      // Persist MCP→UseAI mapping for daemon restart recovery
+      writeMcpMapping(session.mcpSessionId, session.sessionId);
 
       return {
         content: [
@@ -338,6 +342,9 @@ export function registerTools(server: McpServer, session: SessionState, opts?: R
       const sessions = getSessions().filter(s => s.session_id !== seal.session_id);
       sessions.push(seal);
       writeJson(SESSIONS_FILE, sessions);
+
+      // Clean up MCP→UseAI mapping (no longer needed for recovery)
+      removeMcpMapping(session.mcpSessionId);
 
       const durationStr = formatDuration(duration);
       const langStr = languages && languages.length > 0 ? ` using ${languages.join(', ')}` : '';
