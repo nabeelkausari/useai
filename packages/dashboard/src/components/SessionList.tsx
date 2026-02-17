@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { ChevronDown, Lock, Shield, Eye, EyeOff } from 'lucide-react';
+import { ChevronDown, Lock, Shield, Eye, EyeOff, FolderKanban } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import type { SessionSeal, Milestone } from '../lib/api';
 import type { Filters } from '../store';
@@ -51,6 +51,11 @@ function ConversationCard({ group, defaultExpanded, globalShowPublic, onDeleteSe
   const privateConvTitle = firstSession.private_title || firstSession.title || firstSession.project || 'Conversation';
   const publicConvTitle = firstSession.title || firstSession.project || 'Conversation';
   const hasPrivacyDifference = privateConvTitle !== publicConvTitle;
+
+  // Derive project from conversation sessions
+  const UNTITLED_PROJECTS = ['untitled', 'mcp', 'unknown', 'default', 'none', 'null', 'undefined'];
+  const convProject = firstSession.project?.trim() || '';
+  const hasProject = !!convProject && !UNTITLED_PROJECTS.includes(convProject.toLowerCase());
 
   return (
     <div className="group/conv rounded-lg border border-accent/20 bg-bg-surface-1/20 overflow-hidden">
@@ -125,6 +130,12 @@ function ConversationCard({ group, defaultExpanded, globalShowPublic, onDeleteSe
             </div>
             <div className="flex items-center gap-3 text-xs text-text-muted font-medium mt-0.5">
               <span className="font-mono">{formatDuration(group.totalDuration)}</span>
+              {!showPublic && hasProject && (
+                <span className="flex items-center gap-0.5 text-[11px] text-text-muted/70" title={`Project: ${convProject}`}>
+                  <FolderKanban className="w-2.5 h-2.5 opacity-60" />
+                  <span className="max-w-[100px] truncate">{convProject}</span>
+                </span>
+              )}
               {group.totalMilestones > 0 && (
                 <span className="text-[10px] text-accent/70">{group.totalMilestones} milestone{group.totalMilestones !== 1 ? 's' : ''}</span>
               )}
@@ -195,6 +206,7 @@ function ConversationCard({ group, defaultExpanded, globalShowPublic, onDeleteSe
                       defaultExpanded={false}
                       externalShowPublic={showPublic || undefined}
                       hideClientAvatar
+                      hideProject
                       onDeleteSession={onDeleteSession}
                       onDeleteMilestone={onDeleteMilestone}
                     />

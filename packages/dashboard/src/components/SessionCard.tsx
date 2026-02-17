@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ChevronDown, Clock, Lock, Zap, Shield, Eye, EyeOff, Flag, MessageSquare, FileText, Target, Compass, RefreshCw, Wrench } from 'lucide-react';
+import { ChevronDown, Clock, Lock, Zap, Shield, Eye, EyeOff, Flag, MessageSquare, FileText, Target, Compass, RefreshCw, Wrench, FolderKanban } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import type { SessionSeal, Milestone, SessionEvaluation } from '../lib/api';
 import { TOOL_COLORS, TOOL_INITIALS, TOOL_ICONS, CATEGORY_COLORS, TOOL_DISPLAY_NAMES, resolveClient } from '../lib/constants';
@@ -129,11 +129,12 @@ interface SessionCardProps {
   defaultExpanded?: boolean;
   externalShowPublic?: boolean;
   hideClientAvatar?: boolean;
+  hideProject?: boolean;
   onDeleteSession?: (sessionId: string) => void;
   onDeleteMilestone?: (milestoneId: string) => void;
 }
 
-export function SessionCard({ session, milestones, defaultExpanded = false, externalShowPublic, hideClientAvatar = false, onDeleteSession, onDeleteMilestone }: SessionCardProps) {
+export function SessionCard({ session, milestones, defaultExpanded = false, externalShowPublic, hideClientAvatar = false, hideProject = false, onDeleteSession, onDeleteMilestone }: SessionCardProps) {
   const [expanded, setExpanded] = useState(defaultExpanded);
   const [internalShowPublic, setInternalShowPublic] = useState(false);
   const showPublic = externalShowPublic ?? internalShowPublic;
@@ -263,6 +264,13 @@ export function SessionCard({ session, milestones, defaultExpanded = false, exte
               <span className="opacity-50 font-mono tracking-tight">
                 {formatTimeRange(session.started_at, session.ended_at).split(' — ')[0]}
               </span>
+
+              {!showPublic && !isUntitled && !hideProject && (
+                <span className="flex items-center gap-0.5 text-text-muted/70" title={`Project: ${rawProject}`}>
+                  <FolderKanban className="w-2.5 h-2.5 opacity-60" />
+                  <span className="max-w-[100px] truncate">{rawProject}</span>
+                </span>
+              )}
 
               {milestones.length > 0 && (
                 <span className="flex items-center gap-0.5" title={`${milestones.length} milestone${milestones.length !== 1 ? 's' : ''}`}>

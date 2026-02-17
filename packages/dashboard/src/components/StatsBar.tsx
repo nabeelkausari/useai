@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { Clock, Rocket, Bug, Brain, Zap, FileCode2 } from 'lucide-react';
 import { motion } from 'motion/react';
+import type { StatCardType } from './StatDetailPanel';
 
 function animateCounter(
   el: HTMLSpanElement,
@@ -31,6 +32,9 @@ function StatCard({
   icon: Icon,
   delay = 0,
   variant = 'default',
+  clickable = false,
+  selected = false,
+  onClick,
 }: {
   label: string;
   value: number;
@@ -39,6 +43,9 @@ function StatCard({
   icon: any;
   delay?: number;
   variant?: 'default' | 'accent';
+  clickable?: boolean;
+  selected?: boolean;
+  onClick?: () => void;
 }) {
   const ref = useRef<HTMLSpanElement>(null);
   const prevValue = useRef(0);
@@ -58,14 +65,23 @@ function StatCard({
       initial={{ opacity: 0, y: 6 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ delay }}
+      onClick={clickable && value > 0 ? onClick : undefined}
       className={`px-3 py-2 rounded-lg border flex items-center gap-2.5 group transition-all duration-300 ${
         isAccent
           ? 'shrink-0 bg-bg-surface-1 border-border/50 hover:border-accent/30'
           : 'flex-1 min-w-[120px] bg-bg-surface-1 border-border/50 hover:border-accent/30'
+      } ${
+        clickable && value > 0 ? 'cursor-pointer' : ''
+      } ${
+        selected ? 'border-accent/50 bg-accent/5' : ''
       }`}
     >
-      <div className="p-1.5 rounded-md bg-bg-surface-2 group-hover:bg-accent/10 transition-colors">
-        <Icon className="w-3.5 h-3.5 text-text-muted group-hover:text-accent transition-colors" />
+      <div className={`p-1.5 rounded-md transition-colors ${
+        selected ? 'bg-accent/15' : 'bg-bg-surface-2 group-hover:bg-accent/10'
+      }`}>
+        <Icon className={`w-3.5 h-3.5 transition-colors ${
+          selected ? 'text-accent' : 'text-text-muted group-hover:text-accent'
+        }`} />
       </div>
       <div className="flex flex-col min-w-0">
         <div className="flex items-baseline gap-0.5">
@@ -88,6 +104,8 @@ interface StatsBarProps {
   featuresShipped: number;
   bugsFixed: number;
   complexSolved: number;
+  selectedCard?: StatCardType;
+  onCardClick?: (type: StatCardType) => void;
 }
 
 export function StatsBar({
@@ -97,7 +115,13 @@ export function StatsBar({
   complexSolved,
   currentStreak,
   filesTouched,
+  selectedCard,
+  onCardClick,
 }: StatsBarProps) {
+  const handleClick = (type: Exclude<StatCardType, null>) => {
+    onCardClick?.(selectedCard === type ? null : type);
+  };
+
   return (
     <div className="flex gap-2 mb-4">
       <div className="grid grid-cols-3 lg:grid-cols-5 gap-2 flex-1">
@@ -114,18 +138,27 @@ export function StatsBar({
           value={featuresShipped}
           icon={Rocket}
           delay={0.15}
+          clickable
+          selected={selectedCard === 'features'}
+          onClick={() => handleClick('features')}
         />
         <StatCard
           label="Bugs Fixed"
           value={bugsFixed}
           icon={Bug}
           delay={0.2}
+          clickable
+          selected={selectedCard === 'bugs'}
+          onClick={() => handleClick('bugs')}
         />
         <StatCard
           label="Complex"
           value={complexSolved}
           icon={Brain}
           delay={0.25}
+          clickable
+          selected={selectedCard === 'complex'}
+          onClick={() => handleClick('complex')}
         />
         <StatCard
           label="Files"

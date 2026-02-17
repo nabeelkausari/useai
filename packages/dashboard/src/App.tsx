@@ -3,6 +3,8 @@ import { useDashboardStore, SCALE_MS } from './store';
 import { computeStats, calculateStreak, filterSessionsByWindow, filterMilestonesByWindow, getTimeContextLabel } from './lib/stats';
 import { Header } from './components/Header';
 import { StatsBar } from './components/StatsBar';
+import { StatDetailPanel } from './components/StatDetailPanel';
+import type { StatCardType } from './components/StatDetailPanel';
 import { SummaryChips } from './components/SummaryChips';
 import { TaskTypeBreakdown } from './components/TaskTypeBreakdown';
 import { FilterChips } from './components/FilterChips';
@@ -26,6 +28,8 @@ function SessionsTab({
   onDeleteSession,
   onDeleteConversation,
   onDeleteMilestone,
+  globalShowPublic,
+  onToggleShowPublic,
 }: {
   filteredSessions: SessionSeal[];
   filteredMilestones: Milestone[];
@@ -34,9 +38,10 @@ function SessionsTab({
   onDeleteSession: (id: string) => void;
   onDeleteConversation: (id: string) => void;
   onDeleteMilestone: (id: string) => void;
+  globalShowPublic: boolean;
+  onToggleShowPublic: () => void;
 }) {
   const [showFilters, setShowFilters] = useState(false);
-  const [globalShowPublic, setGlobalShowPublic] = useState(false);
   const hasActiveFilter = filters.client !== 'all' || filters.language !== 'all' || filters.project !== 'all';
 
   return (
@@ -52,7 +57,7 @@ function SessionsTab({
         </div>
         <div className="flex items-center gap-2">
           <button
-            onClick={() => setGlobalShowPublic((v) => !v)}
+            onClick={onToggleShowPublic}
             className={`p-1.5 rounded-md border transition-all duration-200 ${
               globalShowPublic
                 ? 'bg-success/10 border-success/30 text-success'
@@ -135,6 +140,9 @@ export function App() {
     };
   }, [timeTravelTime, loadAll, loadHealth]);
 
+  const [selectedStatCard, setSelectedStatCard] = useState<StatCardType>(null);
+  const [globalShowPublic, setGlobalShowPublic] = useState(false);
+
   const isLive = timeTravelTime === null;
 
   // Compute visible window — right-edge anchored (effectiveTime = right edge)
@@ -209,6 +217,15 @@ export function App() {
             featuresShipped={stats.featuresShipped}
             bugsFixed={stats.bugsFixed}
             complexSolved={stats.complexSolved}
+            selectedCard={selectedStatCard}
+            onCardClick={setSelectedStatCard}
+          />
+
+          <StatDetailPanel
+            type={selectedStatCard}
+            milestones={filteredMilestones}
+            showPublic={globalShowPublic}
+            onClose={() => setSelectedStatCard(null)}
           />
 
           {/* Tab content */}
@@ -221,6 +238,8 @@ export function App() {
               onDeleteSession={deleteSession}
               onDeleteConversation={deleteConversation}
               onDeleteMilestone={deleteMilestone}
+              globalShowPublic={globalShowPublic}
+              onToggleShowPublic={() => setGlobalShowPublic((v) => !v)}
             />
           )}
 

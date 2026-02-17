@@ -39,11 +39,14 @@ export class SessionState {
   conversationId: string;
   /** 0-based index of the current session within this conversation. */
   conversationIndex: number;
+  /** MCP transport session ID (set in daemon mode). Survives reset(). */
+  mcpSessionId: string | null;
 
   constructor() {
     this.sessionId = generateSessionId();
     this.conversationId = generateSessionId(); // One ID for the whole conversation
     this.conversationIndex = 0;
+    this.mcpSessionId = null;
     this.sessionStartTime = Date.now();
     this.heartbeatCount = 0;
     this.sessionRecordCount = 0;

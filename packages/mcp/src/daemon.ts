@@ -9,12 +9,15 @@ import { isInitializeRequest } from '@modelcontextprotocol/sdk/types.js';
 
 import {
   VERSION,
+  DATA_DIR,
   ACTIVE_DIR,
   SEALED_DIR,
   SESSIONS_FILE,
+  MILESTONES_FILE,
   DAEMON_PID_FILE,
   DAEMON_PORT,
   KEYSTORE_FILE,
+  CONFIG_FILE,
   ensureDir,
   readJson,
   writeJson,
@@ -26,7 +29,7 @@ import {
   findPidsByPort,
   killDaemon,
 } from '@useai/shared';
-import type { SessionSeal, ChainRecord, Keystore } from '@useai/shared';
+import type { SessionSeal, SessionEvaluation, ChainRecord, Keystore, Milestone, LocalConfig } from '@useai/shared';
 import { SessionState } from './session-state.js';
 import { registerTools } from './register-tools.js';
 import { getDashboardHtml } from './dashboard/html.js';
@@ -59,6 +62,45 @@ const sessions = new Map<string, ActiveSession>();
 
 // Daemon-level signing key for orphan sealing
 let daemonSigningKey: KeyObject | null = null;
+
+// ── MCP Session → UseAI Session Mapping ─────────────────────────────────────────
+
+const MCP_MAP_FILE = join(DATA_DIR, 'mcp-map.json');
+
+type McpMap = Record<string, string>; // mcpSessionId → useaiSessionId
+
+function readMcpMap(): McpMap {
+  return readJson<McpMap>(MCP_MAP_FILE, {});
+}
+
+export function writeMcpMapping(mcpSessionId: string | null, useaiSessionId: string): void {
+  if (!mcpSessionId) return;
+  const map = readMcpMap();
+  map[mcpSessionId] = useaiSessionId;
+  writeJson(MCP_MAP_FILE, map);
+}
+
+export function removeMcpMapping(mcpSessionId: string | null): void {
+  if (!mcpSessionId) return;
+  const map = readMcpMap();
+  if (mcpSessionId in map) {
+    delete map[mcpSessionId];
+    writeJson(MCP_MAP_FILE, map);
+  }
+}
+
+/** Remove all MCP map entries pointing to the given UseAI session ID. */
+function removeMcpMappingByUseaiId(useaiSessionId: string): void {
+  const map = readMcpMap();
+  let changed = false;
+  for (const [mcpId, sessionId] of Object.entries(map)) {
+    if (sessionId === useaiSessionId) {
+      delete map[mcpId];
+      changed = true;
+    }
+  }
+  if (changed) writeJson(MCP_MAP_FILE, map);
+}
 
 // ── Orphan Recovery ─────────────────────────────────────────────────────────────
 
@@ -154,6 +196,9 @@ function sealOrphanFile(sessionId: string): void {
 
     // Move to sealed/
     try { renameSync(filePath, join(SEALED_DIR, `${sessionId}.jsonl`)); } catch { /* ignore */ }
+
+    // Clean up any stale MCP mapping entries for this session
+    removeMcpMappingByUseaiId(sessionId);
 
     // Upsert seal into sessions index (replace if existing entry is less rich)
     const convId = (startData['conversation_id'] as string) ?? undefined;
@@ -653,6 +698,8 @@ export async function startDaemon(port?: number): Promise<void> {
           const transport = new StreamableHTTPServerTransport({
             sessionIdGenerator: () => randomUUID(),
             onsessioninitialized: (newSid: string) => {
+              sessionState.mcpSessionId = newSid;
+
               const idleTimer = setTimeout(async () => {
                 await cleanupSession(newSid);
               }, IDLE_TIMEOUT_MS);
