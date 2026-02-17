@@ -32,11 +32,16 @@ async function del<T>(path: string): Promise<T> {
 
 export interface SessionEvaluation {
   prompt_quality: number;
+  prompt_quality_reason?: string;
   context_provided: number;
+  context_provided_reason?: string;
   task_outcome: 'completed' | 'partial' | 'abandoned' | 'blocked';
+  task_outcome_reason?: string;
   iteration_count: number;
   independence_level: number;
+  independence_level_reason?: string;
   scope_quality: number;
+  scope_quality_reason?: string;
   tools_leveraged: number;
 }
 

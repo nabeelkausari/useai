@@ -70,11 +70,13 @@ function ScoreBar({ score }: { score: number }) {
 
 function EvaluationDetail({ evaluation }: { evaluation: SessionEvaluation }) {
   const metrics = [
-    { label: 'Prompt', value: evaluation.prompt_quality, Icon: MessageSquare },
-    { label: 'Context', value: evaluation.context_provided, Icon: FileText },
-    { label: 'Scope', value: evaluation.scope_quality, Icon: Target },
-    { label: 'Independence', value: evaluation.independence_level, Icon: Compass },
+    { label: 'Prompt', value: evaluation.prompt_quality, reason: evaluation.prompt_quality_reason, Icon: MessageSquare },
+    { label: 'Context', value: evaluation.context_provided, reason: evaluation.context_provided_reason, Icon: FileText },
+    { label: 'Scope', value: evaluation.scope_quality, reason: evaluation.scope_quality_reason, Icon: Target },
+    { label: 'Independence', value: evaluation.independence_level, reason: evaluation.independence_level_reason, Icon: Compass },
   ];
+
+  const hasReasons = metrics.some(m => m.reason) || evaluation.task_outcome_reason;
 
   return (
     <div className="px-2 py-1.5 bg-bg-surface-2/30 rounded-md mb-2">
@@ -87,6 +89,24 @@ function EvaluationDetail({ evaluation }: { evaluation: SessionEvaluation }) {
           </div>
         ))}
       </div>
+
+      {hasReasons && (
+        <div className="mt-1.5 pt-1.5 border-t border-border/15 space-y-1">
+          {evaluation.task_outcome_reason && (
+            <div className="flex items-start gap-1.5 text-[10px]">
+              <span className="text-error font-bold flex-shrink-0">Outcome:</span>
+              <span className="text-text-muted leading-tight">{evaluation.task_outcome_reason}</span>
+            </div>
+          )}
+          {metrics.filter(m => m.reason).map(({ label, reason }) => (
+            <div key={label} className="flex items-start gap-1.5 text-[10px]">
+              <span className="text-accent font-bold flex-shrink-0">{label}:</span>
+              <span className="text-text-muted leading-tight">{reason}</span>
+            </div>
+          ))}
+        </div>
+      )}
+
       <div className="flex items-center gap-4 mt-1.5 pt-1.5 border-t border-border/15">
         <div className="flex items-center gap-1.5 text-[10px]">
           <RefreshCw className="w-3 h-3 text-text-muted/50" />

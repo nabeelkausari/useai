@@ -163,7 +163,9 @@ export function registerTools(server: McpServer, session: SessionState, opts?: R
       'BAD title: "Fixed bug in Acme auth service". ' +
       'Also provide an `evaluation` object assessing the session: prompt_quality (1-5), context_provided (1-5), ' +
       'task_outcome (completed/partial/abandoned/blocked), iteration_count, independence_level (1-5), ' +
-      'scope_quality (1-5), and tools_leveraged count. Score honestly based on the actual interaction.',
+      'scope_quality (1-5), and tools_leveraged count. Score honestly based on the actual interaction. ' +
+      'For any scored metric < 5 or non-completed outcome, you MUST provide a *_reason field explaining ' +
+      'what was lacking and a concrete tip for the user to improve next time. Only skip *_reason for a perfect 5.',
     {
       task_type: z
         .enum(['coding', 'debugging', 'testing', 'planning', 'reviewing', 'documenting', 'learning', 'other'])
@@ -185,11 +187,16 @@ export function registerTools(server: McpServer, session: SessionState, opts?: R
       })).optional().describe('What was accomplished this session? List each distinct piece of work completed. Provide both a generic public title and an optional detailed private_title.'),
       evaluation: z.object({
         prompt_quality: z.number().min(1).max(5).describe('How clear, specific, and complete was the initial prompt? 1=vague/ambiguous, 5=crystal clear with acceptance criteria'),
+        prompt_quality_reason: z.string().optional().describe('Required if prompt_quality < 5. Explain what was vague/missing and how the user could phrase it better next time.'),
         context_provided: z.number().min(1).max(5).describe('Did the user provide relevant context (files, errors, constraints)? 1=no context, 5=comprehensive context'),
+        context_provided_reason: z.string().optional().describe('Required if context_provided < 5. What context was missing (files, error logs, constraints) that would have helped?'),
         task_outcome: z.enum(['completed', 'partial', 'abandoned', 'blocked']).describe('Was the primary task achieved?'),
+        task_outcome_reason: z.string().optional().describe('Required if task_outcome is not "completed". Explain why the task was not fully completed and what blocked progress.'),
         iteration_count: z.number().min(1).describe('Number of user-to-AI turns in this session'),
         independence_level: z.number().min(1).max(5).describe('How self-directed was the user? 1=needed constant guidance, 5=gave clear spec and let AI execute'),
+        independence_level_reason: z.string().optional().describe('Required if independence_level < 5. What decisions needed constant back-and-forth that could have been specified upfront?'),
         scope_quality: z.number().min(1).max(5).describe('Was the task well-scoped? 1=vague or impossibly broad, 5=precise and achievable'),
+        scope_quality_reason: z.string().optional().describe('Required if scope_quality < 5. How was the scope too broad/vague and how could it be better defined?'),
         tools_leveraged: z.number().min(0).describe('Count of distinct AI capabilities used (code gen, debugging, refactoring, testing, docs, etc.)'),
       }).optional().describe('AI-assessed evaluation of this session. Score honestly based on the actual interaction.'),
     },
