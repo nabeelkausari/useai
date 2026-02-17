@@ -76,7 +76,7 @@ describe('TOML format handlers (Codex)', () => {
     });
 
     test('returns true when mcp_servers.useai is present', () => {
-      const toml = `[mcp_servers.useai]\ncommand = "npx"\nargs = ["-y", "@devness/useai"]\n`;
+      const toml = `[mcp_servers.useai]\ncommand = "npx"\nargs = ["-y", "@devness/useai@latest"]\n`;
       mockExistsSync.mockReturnValue(true);
       mockReadFileSync.mockReturnValue(toml);
       expect(codex.isConfigured()).toBe(true);
@@ -90,7 +90,7 @@ describe('TOML format handlers (Codex)', () => {
         '',
         '[mcp_servers.useai]',
         'command = "npx"',
-        'args = ["-y", "@devness/useai"]',
+        'args = ["-y", "@devness/useai@latest"]',
       ].join('\n');
       mockExistsSync.mockReturnValue(true);
       mockReadFileSync.mockReturnValue(toml);
@@ -122,7 +122,7 @@ describe('TOML format handlers (Codex)', () => {
       expect(servers).toBeDefined();
       const useai = servers['useai'] as Record<string, unknown>;
       expect(useai['command']).toBe('npx');
-      expect(useai['args']).toEqual(['-y', '@devness/useai']);
+      expect(useai['args']).toEqual(['-y', '@devness/useai@latest']);
     });
 
     test('preserves existing config entries when installing', () => {
@@ -152,7 +152,7 @@ describe('TOML format handlers (Codex)', () => {
       const servers = parsed['mcp_servers'] as Record<string, unknown>;
       const useai = servers['useai'] as Record<string, unknown>;
       expect(useai['command']).toBe('npx');
-      expect(useai['args']).toEqual(['-y', '@devness/useai']);
+      expect(useai['args']).toEqual(['-y', '@devness/useai@latest']);
     });
 
     test('creates mcp_servers section when config has no servers', () => {
@@ -204,7 +204,7 @@ describe('TOML format handlers (Codex)', () => {
         '',
         '[mcp_servers.useai]',
         'command = "npx"',
-        'args = ["-y", "@devness/useai"]',
+        'args = ["-y", "@devness/useai@latest"]',
       ].join('\n');
       mockExistsSync.mockReturnValue(true);
       mockReadFileSync.mockReturnValue(toml);
@@ -219,7 +219,7 @@ describe('TOML format handlers (Codex)', () => {
     });
 
     test('removes entire mcp_servers section when useai is the only server', () => {
-      const toml = `[mcp_servers.useai]\ncommand = "npx"\nargs = ["-y", "@devness/useai"]\n`;
+      const toml = `[mcp_servers.useai]\ncommand = "npx"\nargs = ["-y", "@devness/useai@latest"]\n`;
       mockExistsSync.mockReturnValue(true);
       mockReadFileSync.mockReturnValue(toml);
 
@@ -237,7 +237,7 @@ describe('TOML format handlers (Codex)', () => {
         '',
         '[mcp_servers.useai]',
         'command = "npx"',
-        'args = ["-y", "@devness/useai"]',
+        'args = ["-y", "@devness/useai@latest"]',
       ].join('\n');
       mockExistsSync.mockReturnValue(true);
       mockReadFileSync.mockReturnValue(toml);
@@ -308,7 +308,7 @@ describe('YAML format handlers (Goose)', () => {
         '    cmd: npx',
         '    args:',
         '      - "-y"',
-        '      - "@devness/useai"',
+        '      - "@devness/useai@latest"',
         '    enabled: true',
         '    type: stdio',
       ].join('\n');
@@ -358,7 +358,7 @@ describe('YAML format handlers (Goose)', () => {
       expect(extensions).toBeDefined();
       expect(extensions['useai']['name']).toBe('useai');
       expect(extensions['useai']['cmd']).toBe('npx');
-      expect(extensions['useai']['args']).toEqual(['-y', '@devness/useai']);
+      expect(extensions['useai']['args']).toEqual(['-y', '@devness/useai@latest']);
       expect(extensions['useai']['enabled']).toBe(true);
       expect(extensions['useai']['type']).toBe('stdio');
     });
@@ -463,7 +463,7 @@ describe('YAML format handlers (Goose)', () => {
         '    cmd: npx',
         '    args:',
         '      - "-y"',
-        '      - "@devness/useai"',
+        '      - "@devness/useai@latest"',
         '    enabled: true',
         '    type: stdio',
       ].join('\n');

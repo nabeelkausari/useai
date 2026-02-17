@@ -45,7 +45,7 @@ const INSTRUCTIONS: InstructionsConfig = {
 const registry = createToolRegistry({
   serverName: 'UseAI',
   legacyName: 'useai',
-  mcpEntry: { command: 'npx', args: ['-y', '@devness/useai'] },
+  mcpEntry: { command: 'npx', args: ['-y', '@devness/useai@latest'] },
   instructions: INSTRUCTIONS,
   instructionFileName: 'useai',
 });

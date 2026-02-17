@@ -96,7 +96,7 @@ describe('Standard JSON format (mcpServers)', () => {
       expect(servers).toBeDefined();
       expect(servers['UseAI']).toEqual({
         command: 'npx',
-        args: ['-y', '@devness/useai'],
+        args: ['-y', '@devness/useai@latest'],
       });
     });
 
@@ -113,7 +113,7 @@ describe('Standard JSON format (mcpServers)', () => {
       const servers = config['mcpServers'] as Record<string, unknown>;
       expect(servers['UseAI']).toEqual({
         command: 'npx',
-        args: ['-y', '@devness/useai'],
+        args: ['-y', '@devness/useai@latest'],
       });
       expect(servers['other-tool']).toEqual({ command: 'node', args: ['other.js'] });
     });
@@ -150,7 +150,7 @@ describe('Standard JSON format (mcpServers)', () => {
     it('removes UseAI entry from mcpServers', () => {
       writeJson(configPath, {
         mcpServers: {
-          UseAI: { command: 'npx', args: ['-y', '@devness/useai'] },
+          UseAI: { command: 'npx', args: ['-y', '@devness/useai@latest'] },
           'other-tool': { command: 'node', args: [] },
         },
       });
@@ -271,7 +271,7 @@ describe('VS Code format (servers)', () => {
       const servers = config['servers'] as Record<string, unknown>;
       expect(servers['UseAI']).toEqual({
         command: 'npx',
-        args: ['-y', '@devness/useai'],
+        args: ['-y', '@devness/useai@latest'],
       });
     });
 
@@ -288,7 +288,7 @@ describe('VS Code format (servers)', () => {
       const servers = config['servers'] as Record<string, unknown>;
       expect(servers['UseAI']).toEqual({
         command: 'npx',
-        args: ['-y', '@devness/useai'],
+        args: ['-y', '@devness/useai@latest'],
       });
       expect(servers['my-lsp']).toEqual({ command: 'node', args: ['lsp.js'] });
     });
@@ -313,7 +313,7 @@ describe('VS Code format (servers)', () => {
     it('removes UseAI from servers key', () => {
       writeJson(configPath, {
         servers: {
-          UseAI: { command: 'npx', args: ['-y', '@devness/useai'] },
+          UseAI: { command: 'npx', args: ['-y', '@devness/useai@latest'] },
           'other-server': { command: 'node', args: [] },
         },
       });
@@ -413,7 +413,7 @@ describe('Zed format (context_servers)', () => {
       const config = readJson(configPath);
       const servers = config['context_servers'] as Record<string, unknown>;
       expect(servers['UseAI']).toEqual({
-        command: { path: 'npx', args: ['-y', '@devness/useai'] },
+        command: { path: 'npx', args: ['-y', '@devness/useai@latest'] },
         settings: {},
       });
     });
@@ -430,7 +430,7 @@ describe('Zed format (context_servers)', () => {
       const config = readJson(configPath);
       const servers = config['context_servers'] as Record<string, unknown>;
       expect(servers['UseAI']).toEqual({
-        command: { path: 'npx', args: ['-y', '@devness/useai'] },
+        command: { path: 'npx', args: ['-y', '@devness/useai@latest'] },
         settings: {},
       });
       expect(servers['existing-server']).toEqual({
@@ -553,7 +553,7 @@ describe('TOML format (mcp_servers)', () => {
       const servers = config['mcp_servers'] as Record<string, unknown>;
       expect(servers['UseAI']).toEqual({
         command: 'npx',
-        args: ['-y', '@devness/useai'],
+        args: ['-y', '@devness/useai@latest'],
       });
     });
 
@@ -570,7 +570,7 @@ describe('TOML format (mcp_servers)', () => {
       const servers = config['mcp_servers'] as Record<string, unknown>;
       expect(servers['UseAI']).toEqual({
         command: 'npx',
-        args: ['-y', '@devness/useai'],
+        args: ['-y', '@devness/useai@latest'],
       });
       expect(servers['existing']).toEqual({
         command: 'node',
@@ -602,7 +602,7 @@ describe('TOML format (mcp_servers)', () => {
         [
           '[mcp_servers.UseAI]',
           'command = "npx"',
-          'args = ["-y", "@devness/useai"]',
+          'args = ["-y", "@devness/useai@latest"]',
           '',
           '[mcp_servers.other]',
           'command = "node"',
@@ -643,7 +643,7 @@ describe('TOML format (mcp_servers)', () => {
       mkdirSync(join(configPath, '..'), { recursive: true });
       writeFileSync(
         configPath,
-        '[mcp_servers.UseAI]\ncommand = "npx"\nargs = ["-y", "@devness/useai"]\n',
+        '[mcp_servers.UseAI]\ncommand = "npx"\nargs = ["-y", "@devness/useai@latest"]\n',
       );
 
       expect(tool.isConfigured()).toBe(true);
@@ -710,7 +710,7 @@ describe('YAML format (extensions)', () => {
       expect(extensions['UseAI']).toEqual({
         name: 'UseAI',
         cmd: 'npx',
-        args: ['-y', '@devness/useai'],
+        args: ['-y', '@devness/useai@latest'],
         enabled: true,
         type: 'stdio',
       });
@@ -730,7 +730,7 @@ describe('YAML format (extensions)', () => {
       expect(extensions['UseAI']).toEqual({
         name: 'UseAI',
         cmd: 'npx',
-        args: ['-y', '@devness/useai'],
+        args: ['-y', '@devness/useai@latest'],
         enabled: true,
         type: 'stdio',
       });
@@ -1057,7 +1057,7 @@ describe('HTTP install variants', () => {
     const servers = config['mcp_servers'] as Record<string, unknown>;
     expect(servers['UseAI']).toEqual({
       command: 'npx',
-      args: ['-y', '@devness/useai'],
+      args: ['-y', '@devness/useai@latest'],
     });
   });
 });

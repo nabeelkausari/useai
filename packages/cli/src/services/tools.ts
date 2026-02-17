@@ -30,7 +30,7 @@ export const USEAI_INSTRUCTIONS_TEXT = [
 
 const MCP_ENTRY = {
   command: 'npx',
-  args: ['-y', '@devness/useai'],
+  args: ['-y', '@devness/useai@latest'],
 };
 
 import { DAEMON_MCP_URL } from '@useai/shared';

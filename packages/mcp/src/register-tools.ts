@@ -194,10 +194,60 @@ export function registerTools(server: McpServer, session: SessionState, opts?: R
       }).optional().describe('AI-assessed evaluation of this session. Score honestly based on the actual interaction.'),
     },
     async ({ task_type, languages, files_touched_count, milestones: milestonesInput, evaluation }) => {
+      // Guard: skip if session was never started (e.g. born from reset after seal-active hook)
+      if (session.sessionRecordCount === 0) {
+        return {
+          content: [{ type: 'text' as const, text: 'No active session to end (already sealed or never started).' }],
+        };
+      }
+
       const duration = session.getSessionDuration();
       const now = new Date().toISOString();
       const finalTaskType = task_type ?? session.sessionTaskType;
       const chainStartHash = session.chainTipHash === 'GENESIS' ? 'GENESIS' : session.chainTipHash;
+
+      // Process milestones BEFORE sealing (must be in chain before file is moved to sealed/)
+      let milestoneCount = 0;
+      if (milestonesInput && milestonesInput.length > 0) {
+        const config = getConfig();
+        if (config.milestone_tracking) {
+          const durationMinutes = Math.round(duration / 60);
+          const allMilestones = getMilestones();
+
+          for (const m of milestonesInput) {
+            const mRecord = session.appendToChain('milestone', {
+              title: m.title,
+              private_title: m.private_title,
+              category: m.category,
+              complexity: m.complexity ?? 'medium',
+              duration_minutes: durationMinutes,
+              languages: languages ?? [],
+            });
+
+            const milestone: Milestone = {
+              id: `m_${randomUUID().slice(0, 8)}`,
+              session_id: session.sessionId,
+              title: m.title,
+              private_title: m.private_title,
+              project: session.project ?? undefined,
+              category: m.category,
+              complexity: m.complexity ?? 'medium',
+              duration_minutes: durationMinutes,
+              languages: languages ?? [],
+              client: session.clientName,
+              created_at: new Date().toISOString(),
+              published: false,
+              published_at: null,
+              chain_hash: mRecord.hash,
+            };
+
+            allMilestones.push(milestone);
+            milestoneCount++;
+          }
+
+          writeJson(MILESTONES_FILE, allMilestones);
+        }
+      }
 
       // Write session_end to chain
       const endRecord = session.appendToChain('session_end', {
@@ -281,49 +331,6 @@ export function registerTools(server: McpServer, session: SessionState, opts?: R
       const sessions = getSessions().filter(s => s.session_id !== seal.session_id);
       sessions.push(seal);
       writeJson(SESSIONS_FILE, sessions);
-
-      // Process milestones if provided
-      let milestoneCount = 0;
-      if (milestonesInput && milestonesInput.length > 0) {
-        const config = getConfig();
-        if (config.milestone_tracking) {
-          const durationMinutes = Math.round(duration / 60);
-          const allMilestones = getMilestones();
-
-          for (const m of milestonesInput) {
-            const record = session.appendToChain('milestone', {
-              title: m.title,
-              private_title: m.private_title,
-              category: m.category,
-              complexity: m.complexity ?? 'medium',
-              duration_minutes: durationMinutes,
-              languages: languages ?? [],
-            });
-
-            const milestone: Milestone = {
-              id: `m_${randomUUID().slice(0, 8)}`,
-              session_id: session.sessionId,
-              title: m.title,
-              private_title: m.private_title,
-              project: session.project ?? undefined,
-              category: m.category,
-              complexity: m.complexity ?? 'medium',
-              duration_minutes: durationMinutes,
-              languages: languages ?? [],
-              client: session.clientName,
-              created_at: new Date().toISOString(),
-              published: false,
-              published_at: null,
-              chain_hash: record.hash,
-            };
-
-            allMilestones.push(milestone);
-            milestoneCount++;
-          }
-
-          writeJson(MILESTONES_FILE, allMilestones);
-        }
-      }
 
       const durationStr = formatDuration(duration);
       const langStr = languages && languages.length > 0 ? ` using ${languages.join(', ')}` : '';

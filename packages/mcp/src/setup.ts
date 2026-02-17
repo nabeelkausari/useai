@@ -41,7 +41,7 @@ async function daemonInstallFlow(tools: AiTool[], explicit: boolean): Promise<vo
   } else {
     useDaemon = false;
     console.log(chalk.red(`  \u2717 Could not start daemon \u2014 falling back to stdio config`));
-    console.log(chalk.dim(`  (Run with --foreground to debug: npx @devness/useai daemon --port ${DAEMON_PORT})`));
+    console.log(chalk.dim(`  (Run with --foreground to debug: npx @devness/useai@latest daemon --port ${DAEMON_PORT})`));
   }
 
   if (useDaemon) {
@@ -202,7 +202,7 @@ async function fullRemoveFlow(tools: AiTool[], autoYes: boolean, explicit: boole
 
 function showHelp(): void {
   console.log(`
-  ${chalk.bold('Usage:')} npx @devness/useai mcp [tools...] [options]
+  ${chalk.bold('Usage:')} npx @devness/useai@latest mcp [tools...] [options]
 
   Configure UseAI MCP server in your AI tools.
   Default: starts daemon, installs auto-start, configures tools with HTTP.

@@ -219,7 +219,7 @@ describe('standard config format (mcpServers)', () => {
       mockExistsSync.mockReturnValue(true);
       mockReadFileSync.mockReturnValue(
         JSON.stringify({
-          mcpServers: { useai: { command: 'npx', args: ['-y', '@devness/useai'] } },
+          mcpServers: { useai: { command: 'npx', args: ['-y', '@devness/useai@latest'] } },
         }),
       );
       expect(tool.isConfigured()).toBe(true);
@@ -242,7 +242,7 @@ describe('standard config format (mcpServers)', () => {
       );
       expect(written.mcpServers.useai).toEqual({
         command: 'npx',
-        args: ['-y', '@devness/useai'],
+        args: ['-y', '@devness/useai@latest'],
       });
     });
 
@@ -260,7 +260,7 @@ describe('standard config format (mcpServers)', () => {
       expect(written.mcpServers.otherTool).toEqual({ command: 'other' });
       expect(written.mcpServers.useai).toEqual({
         command: 'npx',
-        args: ['-y', '@devness/useai'],
+        args: ['-y', '@devness/useai@latest'],
       });
     });
 
@@ -276,7 +276,7 @@ describe('standard config format (mcpServers)', () => {
       expect(written.existingKey).toBe('value');
       expect(written.mcpServers.useai).toEqual({
         command: 'npx',
-        args: ['-y', '@devness/useai'],
+        args: ['-y', '@devness/useai@latest'],
       });
     });
   });
@@ -375,7 +375,7 @@ describe('vscode config format (servers)', () => {
       );
       expect(written.servers.useai).toEqual({
         command: 'npx',
-        args: ['-y', '@devness/useai'],
+        args: ['-y', '@devness/useai@latest'],
       });
     });
 
@@ -393,7 +393,7 @@ describe('vscode config format (servers)', () => {
       expect(written.servers.existing).toEqual({ command: 'node' });
       expect(written.servers.useai).toEqual({
         command: 'npx',
-        args: ['-y', '@devness/useai'],
+        args: ['-y', '@devness/useai@latest'],
       });
     });
   });
@@ -480,7 +480,7 @@ describe('zed config format (context_servers)', () => {
         mockWriteFileSync.mock.calls[0][1] as string,
       );
       expect(written.context_servers.useai).toEqual({
-        command: { path: 'npx', args: ['-y', '@devness/useai'] },
+        command: { path: 'npx', args: ['-y', '@devness/useai@latest'] },
         settings: {},
       });
     });
@@ -502,7 +502,7 @@ describe('zed config format (context_servers)', () => {
         command: { path: 'other' },
       });
       expect(written.context_servers.useai).toEqual({
-        command: { path: 'npx', args: ['-y', '@devness/useai'] },
+        command: { path: 'npx', args: ['-y', '@devness/useai@latest'] },
         settings: {},
       });
     });

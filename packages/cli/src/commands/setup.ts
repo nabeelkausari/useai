@@ -79,7 +79,7 @@ async function daemonInstallFlow(tools: AiTool[], explicit: boolean): Promise<vo
   } else {
     useDaemon = false;
     console.log(error('✗ Could not start daemon — falling back to stdio config'));
-    console.log(info(`(Run with --foreground to debug: npx @devness/useai daemon --port ${DAEMON_PORT})`));
+    console.log(info(`(Run with --foreground to debug: npx @devness/useai@latest daemon --port ${DAEMON_PORT})`));
   }
 
   // 2. Install auto-start (only if daemon is working)

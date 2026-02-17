@@ -36,7 +36,7 @@ const startCommand = new Command('start')
     }
 
     if (opts.foreground) {
-      const child = spawn('npx', ['-y', '@devness/useai', 'daemon', '--port', String(port)], {
+      const child = spawn('npx', ['-y', '@devness/useai@latest', 'daemon', '--port', String(port)], {
         stdio: 'inherit',
       });
 

@@ -24,7 +24,8 @@
     "format:check": "prettier --check \"**/*.{ts,tsx,json,md}\"",
     "db:generate": "pnpm --filter @useai/api run db:generate",
     "db:migrate": "pnpm --filter @useai/api run db:migrate",
-    "db:studio": "pnpm --filter @useai/api run db:studio"
+    "db:studio": "pnpm --filter @useai/api run db:studio",
+    "publish:packages": "node scripts/publish.mjs"
   },
   "devDependencies": {
     "prettier": "^3.2.5",
