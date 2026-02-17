@@ -32,9 +32,9 @@
     --text-primary: #09090b;
     --text-secondary: #52525b;
     --text-muted: #71717a;
-    --accent: #4d7c0f;
-    --accent-rgb: 77, 124, 15;
-    --accent-bright: #65a30d;
+    --accent: #65a30d;
+    --accent-rgb: 101, 163, 13;
+    --accent-bright: #84cc16;
     --accent-dim: #f7fee7;
     --border: #e4e4e7;
     --border-accent: rgba(var(--accent-rgb), 0.1);
@@ -77,8 +77,8 @@
   --color-streak-border: var(--streak-border);
   --color-streak-muted: var(--streak-muted);
 
-  /* Semantic */
-  --color-success: #10b981;
+  /* Semantic — success aliases accent for unified color */
+  --color-success: var(--accent);
   --color-error: #ef4444;
   --color-blue: #3b82f6;
   --color-purple: #8b5cf6;

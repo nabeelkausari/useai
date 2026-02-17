@@ -248,7 +248,7 @@ export function TimeTravelPanel({
             </div>
 
             {isLive ? (
-              <div className="flex items-center gap-1.5 px-2.5 py-1 text-[10px] font-bold uppercase tracking-widest bg-success/10 text-success rounded-full border border-success/20 shadow-[0_0_10px_rgba(16,185,129,0.1)]">
+              <div className="flex items-center gap-1.5 px-2.5 py-1 text-[10px] font-bold uppercase tracking-widest bg-success/10 text-success rounded-full border border-success/20" style={{ boxShadow: '0 0 10px rgba(var(--accent-rgb), 0.1)' }}>
                 <span className="w-1.5 h-1.5 rounded-full bg-success animate-pulse" />
                 Live
               </div>
