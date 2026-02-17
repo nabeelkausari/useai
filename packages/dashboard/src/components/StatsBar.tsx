@@ -60,35 +60,21 @@ function StatCard({
       transition={{ delay }}
       className={`px-3 py-2 rounded-lg border flex items-center gap-2.5 group transition-all duration-300 ${
         isAccent
-          ? 'shrink-0 bg-streak-bg border-streak-border hover:border-streak'
+          ? 'shrink-0 bg-bg-surface-1 border-border/50 hover:border-accent/30'
           : 'flex-1 min-w-[120px] bg-bg-surface-1 border-border/50 hover:border-accent/30'
       }`}
     >
-      <div className={`p-1.5 rounded-md transition-colors ${
-        isAccent
-          ? 'bg-streak-bg'
-          : 'bg-bg-surface-2 group-hover:bg-accent/10'
-      }`}>
-        <Icon className={`w-3.5 h-3.5 transition-colors ${
-          isAccent
-            ? 'text-streak'
-            : 'text-text-muted group-hover:text-accent'
-        }`} />
+      <div className="p-1.5 rounded-md bg-bg-surface-2 group-hover:bg-accent/10 transition-colors">
+        <Icon className="w-3.5 h-3.5 text-text-muted group-hover:text-accent transition-colors" />
       </div>
       <div className="flex flex-col min-w-0">
         <div className="flex items-baseline gap-0.5">
-          <span ref={ref} className={`text-lg font-bold tracking-tight leading-none ${
-            isAccent ? 'text-streak' : 'text-text-primary'
-          }`}>
+          <span ref={ref} className="text-lg font-bold text-text-primary tracking-tight leading-none">
             {decimals > 0 ? value.toFixed(decimals) : value}
           </span>
-          {suffix && <span className={`text-[10px] font-medium ${
-            isAccent ? 'text-streak-muted' : 'text-text-muted'
-          }`}>{suffix}</span>}
+          {suffix && <span className="text-[10px] text-text-muted font-medium">{suffix}</span>}
         </div>
-        <span className={`text-[9px] font-mono uppercase tracking-wider leading-none mt-0.5 ${
-          isAccent ? 'text-streak-muted' : 'text-text-muted'
-        }`}>{label}</span>
+        <span className="text-[9px] font-mono text-text-muted uppercase tracking-wider leading-none mt-0.5">{label}</span>
       </div>
     </motion.div>
   );

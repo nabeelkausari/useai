@@ -68,7 +68,6 @@ export const useDashboardStore = create<DashboardState>((set, get) => ({
     } catch { /* ignore */ }
     return 'sessions' as ActiveTab;
   })(),
-
   loadAll: async () => {
     try {
       const [sessions, milestones, config] = await Promise.all([

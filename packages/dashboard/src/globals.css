@@ -21,6 +21,8 @@
   --streak-bg: rgba(245, 158, 11, 0.06);
   --streak-border: rgba(245, 158, 11, 0.2);
   --streak-muted: rgba(245, 158, 11, 0.5);
+  --history: #60a5fa;
+  --history-rgb: 96, 165, 250;
 }
 
 @media (prefers-color-scheme: light) {
@@ -44,6 +46,8 @@
     --streak-bg: rgba(180, 83, 9, 0.06);
     --streak-border: rgba(180, 83, 9, 0.2);
     --streak-muted: rgba(180, 83, 9, 0.5);
+    --history: #2563eb;
+    --history-rgb: 37, 99, 235;
   }
 }
 
@@ -76,6 +80,9 @@
   --color-streak-bg: var(--streak-bg);
   --color-streak-border: var(--streak-border);
   --color-streak-muted: var(--streak-muted);
+
+  /* History mode (time travel) */
+  --color-history: var(--history);
 
   /* Semantic — success aliases accent for unified color */
   --color-success: var(--accent);

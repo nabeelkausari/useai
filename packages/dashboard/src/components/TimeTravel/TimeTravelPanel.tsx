@@ -59,7 +59,6 @@ export function TimeTravelPanel({
   scale,
   onScaleChange,
   sessions,
-  milestones,
 }: TimeTravelPanelProps) {
   const isLive = value === null;
 
@@ -211,8 +210,8 @@ export function TimeTravelPanel({
                   onChange={(e) => setTimeInput(e.target.value)}
                   onBlur={commitTimeEdit}
                   onKeyDown={handleTimeKeyDown}
-                  className="text-xl font-mono font-bold tracking-tight bg-bg-surface-2 border border-accent rounded-lg px-2 -ml-2 w-[155px] outline-none text-text-primary"
-                  style={{ boxShadow: '0 0 10px rgba(var(--accent-rgb), 0.2)' }}
+                  className={`text-xl font-mono font-bold tracking-tight bg-bg-surface-2 border rounded-lg px-2 -ml-2 w-[155px] outline-none text-text-primary ${isLive ? 'border-accent' : 'border-history'}`}
+                  style={{ boxShadow: isLive ? '0 0 10px rgba(var(--accent-rgb), 0.2)' : '0 0 10px rgba(var(--history-rgb), 0.2)' }}
                 />
               ) : (
                 <button
@@ -220,9 +219,9 @@ export function TimeTravelPanel({
                   className="group flex items-center gap-2 hover:bg-bg-surface-2/50 rounded-lg px-2 -ml-2 py-1 transition-all cursor-text"
                   title="Click to edit time"
                 >
-                  <Clock className={`w-5 h-5 ${isLive ? 'text-text-muted' : 'text-accent'}`} />
+                  <Clock className={`w-5 h-5 ${isLive ? 'text-text-muted' : 'text-history'}`} />
                   <span
-                    className={`text-xl font-mono font-bold tracking-tight tabular-nums ${isLive ? 'text-text-primary' : 'text-accent'}`}
+                    className={`text-xl font-mono font-bold tracking-tight tabular-nums ${isLive ? 'text-text-primary' : 'text-history'}`}
                   >
                     {new Date(effectiveTime).toLocaleTimeString([], {
                       hour12: true,
@@ -238,7 +237,9 @@ export function TimeTravelPanel({
                 onClick={isEditingTime ? commitTimeEdit : startEditingTime}
                 className={`p-1.5 rounded-lg transition-colors flex-shrink-0 ${
                   isEditingTime
-                    ? 'bg-accent text-white hover:bg-accent-bright'
+                    ? isLive
+                      ? 'bg-accent text-white hover:bg-accent-bright'
+                      : 'bg-history text-white hover:brightness-110'
                     : 'text-text-muted hover:text-text-primary hover:bg-bg-surface-2'
                 }`}
                 title={isEditingTime ? 'Confirm time' : 'Edit time'}
@@ -253,7 +254,7 @@ export function TimeTravelPanel({
                 Live
               </div>
             ) : (
-              <div className="flex items-center gap-1.5 px-2.5 py-1 text-[10px] font-bold uppercase tracking-widest bg-accent/10 text-accent rounded-full border border-accent/20">
+              <div className="flex items-center gap-1.5 px-2.5 py-1 text-[10px] font-bold uppercase tracking-widest bg-history/10 text-history rounded-full border border-history/20">
                 History
               </div>
             )}
@@ -296,7 +297,7 @@ export function TimeTravelPanel({
             {!isLive && (
               <button
                 onClick={() => onChange(null)}
-                className="group flex items-center gap-2 px-4 py-2 text-[10px] font-bold uppercase tracking-widest bg-accent/10 hover:bg-accent text-accent hover:text-white rounded-xl transition-all border border-accent/20"
+                className="group flex items-center gap-2 px-4 py-2 text-[10px] font-bold uppercase tracking-widest bg-history/10 hover:bg-history text-history hover:text-white rounded-xl transition-all border border-history/20"
               >
                 <RotateCcw className="w-3.5 h-3.5 group-hover:-rotate-90 transition-transform duration-500" />
                 Live
@@ -331,7 +332,7 @@ export function TimeTravelPanel({
         onChange={handleScrubberChange}
         scale={scale}
         sessions={sessions}
-        milestones={milestones}
+        milestones={undefined}
       />
     </div>
   );
