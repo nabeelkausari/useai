@@ -150,9 +150,9 @@ export async function ensureDaemon(): Promise<boolean> {
   });
   child.unref();
 
-  // 4. Poll for health (20s timeout — npx cold start can take 10-15s)
+  // 4. Poll for health (60s timeout — npx cold start can take 15-30s+ on cache miss)
   const start = Date.now();
-  while (Date.now() - start < 20000) {
+  while (Date.now() - start < 60000) {
     await new Promise((r) => setTimeout(r, 500));
     if (await checkDaemonHealth()) return true;
   }

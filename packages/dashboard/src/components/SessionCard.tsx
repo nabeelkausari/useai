@@ -52,34 +52,20 @@ function computeAvgScore(ev: SessionEvaluation): number {
   return (ev.prompt_quality + ev.context_provided + ev.scope_quality + ev.independence_level) / 4;
 }
 
-function ScoreDots({ score, size = 'sm' }: { score: number; size?: 'sm' | 'md' }) {
-  const rounded = Math.round(score);
+function ScoreBar({ score }: { score: number }) {
+  const pct = (score / 5) * 100;
   const colorClass = score >= 4 ? 'bg-success' : score >= 3 ? 'bg-accent' : 'bg-error';
-  const dimClass = score >= 4 ? 'bg-success/20' : score >= 3 ? 'bg-accent/20' : 'bg-error/20';
-  const dotSize = size === 'sm' ? 'w-1.5 h-1.5' : 'w-[5px] h-[5px]';
-  const gapClass = size === 'sm' ? 'gap-[2px]' : 'gap-[3px]';
+  const trackClass = score >= 4 ? 'bg-success/15' : score >= 3 ? 'bg-accent/15' : 'bg-error/15';
 
   return (
-    <span className={`flex items-center ${gapClass}`} title={`Quality: ${score.toFixed(1)}/5`}>
-      {[1, 2, 3, 4, 5].map(i => (
-        <span key={i} className={`${dotSize} rounded-full ${i <= rounded ? colorClass : dimClass}`} />
-      ))}
+    <span className={`w-7 h-[4px] rounded-full ${trackClass} flex-shrink-0 overflow-hidden`} title={`Quality: ${score.toFixed(1)}/5`}>
+      <span className={`block h-full rounded-full ${colorClass}`} style={{ width: `${pct}%` }} />
     </span>
   );
 }
 
-function MetricDots({ value }: { value: number }) {
-  const colorClass = value >= 4 ? 'bg-success' : value >= 3 ? 'bg-accent' : 'bg-error';
-  const dimClass = value >= 4 ? 'bg-success/20' : value >= 3 ? 'bg-accent/20' : 'bg-error/20';
-
-  return (
-    <span className="flex items-center gap-[3px]">
-      {[1, 2, 3, 4, 5].map(i => (
-        <span key={i} className={`w-[5px] h-[5px] rounded-full ${i <= value ? colorClass : dimClass}`} />
-      ))}
-    </span>
-  );
-}
+/* Keep ring as alternative — uncomment to switch back */
+// function ScoreRing({ score }: { score: number }) { ... }
 
 function EvaluationDetail({ evaluation }: { evaluation: SessionEvaluation }) {
   const metrics = [
@@ -96,7 +82,7 @@ function EvaluationDetail({ evaluation }: { evaluation: SessionEvaluation }) {
           <div key={label} className="flex items-center gap-1.5 text-[10px]">
             <Icon className="w-3 h-3 text-text-muted/50 flex-shrink-0" />
             <span className="text-text-muted min-w-[58px]">{label}</span>
-            <MetricDots value={value} />
+            <ScoreBar score={value} />
           </div>
         ))}
       </div>
@@ -263,7 +249,7 @@ export function SessionCard({ session, milestones, defaultExpanded = false, exte
               )}
 
               {session.evaluation && (
-                <ScoreDots score={computeAvgScore(session.evaluation)} />
+                <ScoreBar score={computeAvgScore(session.evaluation)} />
               )}
             </div>
           </div>
