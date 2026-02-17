@@ -7,5 +7,5 @@ export default defineConfig({
   dts: false,
   splitting: false,
   clean: true,
-  noExternal: ['@useai/shared'],
+  noExternal: [/.*/],
 });
