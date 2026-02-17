@@ -3,6 +3,7 @@ import { ChevronDown, Clock, Lock, Zap, Shield, Eye, EyeOff, Flag, MessageSquare
 import { motion, AnimatePresence } from 'motion/react';
 import type { SessionSeal, Milestone, SessionEvaluation } from '../lib/api';
 import { TOOL_COLORS, TOOL_INITIALS, TOOL_ICONS, CATEGORY_COLORS, TOOL_DISPLAY_NAMES, resolveClient } from '../lib/constants';
+import { DeleteButton } from './DeleteButton';
 
 function formatTimeRange(startIso: string, endIso: string): string {
   const fmt = (iso: string) => {
@@ -108,9 +109,11 @@ interface SessionCardProps {
   defaultExpanded?: boolean;
   externalShowPublic?: boolean;
   hideClientAvatar?: boolean;
+  onDeleteSession?: (sessionId: string) => void;
+  onDeleteMilestone?: (milestoneId: string) => void;
 }
 
-export function SessionCard({ session, milestones, defaultExpanded = false, externalShowPublic, hideClientAvatar = false }: SessionCardProps) {
+export function SessionCard({ session, milestones, defaultExpanded = false, externalShowPublic, hideClientAvatar = false, onDeleteSession, onDeleteMilestone }: SessionCardProps) {
   const [expanded, setExpanded] = useState(defaultExpanded);
   const [internalShowPublic, setInternalShowPublic] = useState(false);
   const showPublic = externalShowPublic ?? internalShowPublic;
@@ -139,7 +142,7 @@ export function SessionCard({ session, milestones, defaultExpanded = false, exte
   const hasPrivacyDifference = privateTitle !== publicTitle;
 
   return (
-    <div className={`mb-1 rounded-lg border transition-all duration-200 ${
+    <div className={`group/card mb-1 rounded-lg border transition-all duration-200 ${
       expanded ? 'bg-bg-surface-1 border-accent/30 shadow-md' : 'bg-bg-surface-1/30 border-border/50 hover:border-accent/30'
     }`}>
       <div className="flex items-center">
@@ -257,7 +260,10 @@ export function SessionCard({ session, milestones, defaultExpanded = false, exte
 
         {/* Action strip */}
         <div className="flex items-center px-2 gap-1.5 border-l border-border/30 h-8 self-center">
-          {hasPrivacyDifference && (
+          {onDeleteSession && (
+            <DeleteButton onDelete={() => onDeleteSession(session.session_id)} className="opacity-0 group-hover/card:opacity-100" />
+          )}
+          {hasPrivacyDifference && externalShowPublic === undefined && (
             <button
               onClick={(e) => {
                 e.stopPropagation();
@@ -326,6 +332,13 @@ export function SessionCard({ session, milestones, defaultExpanded = false, exte
                       </div>
                       {dur && (
                         <span className="text-[10px] text-text-muted font-mono">{dur}</span>
+                      )}
+                      {onDeleteMilestone && (
+                        <DeleteButton
+                          onDelete={() => onDeleteMilestone(m.id)}
+                          size="sm"
+                          className="opacity-0 group-hover:opacity-100"
+                        />
                       )}
                     </div>
                   );

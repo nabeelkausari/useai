@@ -15,7 +15,7 @@ import { EvaluationSummary } from './components/EvaluationSummary';
 import { SkillRadar } from './components/SkillRadar';
 import { RecentMilestones } from './components/RecentMilestones';
 import { TabBar } from './components/TabBar';
-import { Filter } from 'lucide-react';
+import { Filter, Eye, EyeOff } from 'lucide-react';
 import type { SessionSeal, Milestone } from './lib/api';
 import type { Filters } from './store';
 
@@ -24,13 +24,20 @@ function SessionsTab({
   filteredMilestones,
   filters,
   onFilterChange,
+  onDeleteSession,
+  onDeleteConversation,
+  onDeleteMilestone,
 }: {
   filteredSessions: SessionSeal[];
   filteredMilestones: Milestone[];
   filters: Filters;
   onFilterChange: (key: keyof Filters, value: string) => void;
+  onDeleteSession: (id: string) => void;
+  onDeleteConversation: (id: string) => void;
+  onDeleteMilestone: (id: string) => void;
 }) {
   const [showFilters, setShowFilters] = useState(false);
+  const [globalShowPublic, setGlobalShowPublic] = useState(false);
   const hasActiveFilter = filters.client !== 'all' || filters.language !== 'all' || filters.project !== 'all';
 
   return (
@@ -43,6 +50,17 @@ function SessionsTab({
           <span className="text-[10px] text-text-muted font-mono bg-bg-surface-2 px-2 py-0.5 rounded">
             {filteredSessions.length} Sessions
           </span>
+          <button
+            onClick={() => setGlobalShowPublic((v) => !v)}
+            className={`p-1.5 rounded-md border transition-all duration-200 ${
+              globalShowPublic
+                ? 'bg-success/10 border-success/30 text-success'
+                : 'bg-bg-surface-1 border-border/50 text-text-muted hover:text-text-primary hover:border-text-muted/50'
+            }`}
+            title={globalShowPublic ? 'Showing public titles' : 'Showing private titles'}
+          >
+            {globalShowPublic ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
+          </button>
           <button
             onClick={() => setShowFilters((v) => !v)}
             className={`p-1.5 rounded-md border transition-all duration-200 ${
@@ -68,6 +86,10 @@ function SessionsTab({
         sessions={filteredSessions}
         milestones={filteredMilestones}
         filters={filters}
+        globalShowPublic={globalShowPublic}
+        onDeleteSession={onDeleteSession}
+        onDeleteConversation={onDeleteConversation}
+        onDeleteMilestone={onDeleteMilestone}
       />
     </div>
   );
@@ -90,6 +112,9 @@ export function App() {
     setTimeScale,
     setFilter,
     setActiveTab,
+    deleteSession,
+    deleteConversation,
+    deleteMilestone,
   } = useDashboardStore();
 
   // Load data on mount
@@ -193,6 +218,9 @@ export function App() {
               filteredMilestones={filteredMilestones}
               filters={filters}
               onFilterChange={setFilter}
+              onDeleteSession={deleteSession}
+              onDeleteConversation={deleteConversation}
+              onDeleteMilestone={deleteMilestone}
             />
           )}
 

@@ -6,6 +6,7 @@ import type { Filters } from '../store';
 import { groupSessionsWithMilestones, groupIntoConversations } from '../lib/stats';
 import type { ConversationGroup } from '../lib/stats';
 import { SessionCard } from './SessionCard';
+import { DeleteButton } from './DeleteButton';
 import { TOOL_COLORS, TOOL_INITIALS, TOOL_ICONS, TOOL_DISPLAY_NAMES, resolveClient } from '../lib/constants';
 
 function formatDuration(seconds: number): string {
@@ -17,9 +18,10 @@ function formatDuration(seconds: number): string {
   return m > 0 ? `${h}h ${m}m` : `${h}h`;
 }
 
-function ConversationCard({ group, defaultExpanded }: { group: ConversationGroup; defaultExpanded: boolean }) {
+function ConversationCard({ group, defaultExpanded, globalShowPublic, onDeleteSession, onDeleteMilestone, onDeleteConversation }: { group: ConversationGroup; defaultExpanded: boolean; globalShowPublic?: boolean; onDeleteSession?: (id: string) => void; onDeleteMilestone?: (id: string) => void; onDeleteConversation?: (id: string) => void }) {
   const [expanded, setExpanded] = useState(defaultExpanded);
-  const [showPublic, setShowPublic] = useState(false);
+  const [localShowPublic, setLocalShowPublic] = useState(false);
+  const showPublic = globalShowPublic || localShowPublic;
   const isSingle = group.sessions.length === 1;
 
   // For single-session conversations, just render the session card directly
@@ -30,6 +32,9 @@ function ConversationCard({ group, defaultExpanded }: { group: ConversationGroup
         session={sg.session}
         milestones={sg.milestones}
         defaultExpanded={defaultExpanded && sg.milestones.length > 0}
+        externalShowPublic={globalShowPublic || undefined}
+        onDeleteSession={onDeleteSession}
+        onDeleteMilestone={onDeleteMilestone}
       />
     );
   }
@@ -48,7 +53,7 @@ function ConversationCard({ group, defaultExpanded }: { group: ConversationGroup
   const hasPrivacyDifference = privateConvTitle !== publicConvTitle;
 
   return (
-    <div className="rounded-lg border border-accent/20 bg-bg-surface-1/20 overflow-hidden">
+    <div className="group/conv rounded-lg border border-accent/20 bg-bg-surface-1/20 overflow-hidden">
       {/* Conversation header */}
       <div className="flex items-center">
         <button
@@ -134,9 +139,12 @@ function ConversationCard({ group, defaultExpanded }: { group: ConversationGroup
 
         {/* Action strip */}
         <div className="flex items-center px-2 gap-1.5 border-l border-border/30 h-8 self-center">
-          {hasPrivacyDifference && (
+          {onDeleteConversation && group.conversationId && (
+            <DeleteButton onDelete={() => onDeleteConversation(group.conversationId!)} className="opacity-0 group-hover/conv:opacity-100" />
+          )}
+          {hasPrivacyDifference && !globalShowPublic && (
             <button
-              onClick={() => setShowPublic(!showPublic)}
+              onClick={() => setLocalShowPublic(!localShowPublic)}
               className={`p-1.5 rounded-lg transition-all ${
                 showPublic ? 'bg-success/10 text-success' : 'text-text-muted hover:bg-bg-surface-2'
               }`}
@@ -184,9 +192,11 @@ function ConversationCard({ group, defaultExpanded }: { group: ConversationGroup
                     <SessionCard
                       session={sg.session}
                       milestones={sg.milestones}
-                      defaultExpanded={i === 0 && sg.milestones.length > 0}
+                      defaultExpanded={false}
                       externalShowPublic={showPublic || undefined}
                       hideClientAvatar
+                      onDeleteSession={onDeleteSession}
+                      onDeleteMilestone={onDeleteMilestone}
                     />
                   </div>
                 ))}
@@ -203,9 +213,13 @@ interface SessionListProps {
   sessions: SessionSeal[];
   milestones: Milestone[];
   filters: Filters;
+  globalShowPublic?: boolean;
+  onDeleteSession?: (sessionId: string) => void;
+  onDeleteConversation?: (conversationId: string) => void;
+  onDeleteMilestone?: (milestoneId: string) => void;
 }
 
-export function SessionList({ sessions, milestones, filters }: SessionListProps) {
+export function SessionList({ sessions, milestones, filters, globalShowPublic, onDeleteSession, onDeleteConversation, onDeleteMilestone }: SessionListProps) {
   // Filter sessions by client, language, project
   const filtered = useMemo(() => {
     return sessions.filter((s) => {
@@ -243,6 +257,10 @@ export function SessionList({ sessions, milestones, filters }: SessionListProps)
           key={conv.conversationId ?? conv.sessions[0]!.session.session_id}
           group={conv}
           defaultExpanded={i === 0}
+          globalShowPublic={globalShowPublic}
+          onDeleteSession={onDeleteSession}
+          onDeleteMilestone={onDeleteMilestone}
+          onDeleteConversation={onDeleteConversation}
         />
       ))}
     </div>

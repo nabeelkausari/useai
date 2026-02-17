@@ -35,6 +35,9 @@ import {
   handleLocalSync,
   handleLocalSendOtp,
   handleLocalVerifyOtp,
+  handleDeleteSession,
+  handleDeleteConversation,
+  handleDeleteMilestone,
 } from './dashboard/local-api.js';
 const IDLE_TIMEOUT_MS = 30 * 60 * 1000; // 30 minutes
 
@@ -480,6 +483,18 @@ export async function startDaemon(port?: number): Promise<void> {
       return;
     }
 
+    // Local API — DELETE
+    if (url.pathname.startsWith('/api/local/') && req.method === 'DELETE') {
+      const sessionMatch = url.pathname.match(/^\/api\/local\/sessions\/(.+)$/);
+      if (sessionMatch) { handleDeleteSession(req, res, decodeURIComponent(sessionMatch[1]!)); return; }
+
+      const convMatch = url.pathname.match(/^\/api\/local\/conversations\/(.+)$/);
+      if (convMatch) { handleDeleteConversation(req, res, decodeURIComponent(convMatch[1]!)); return; }
+
+      const milestoneMatch = url.pathname.match(/^\/api\/local\/milestones\/(.+)$/);
+      if (milestoneMatch) { handleDeleteMilestone(req, res, decodeURIComponent(milestoneMatch[1]!)); return; }
+    }
+
     // Seal UseAI data for active sessions (called by Claude Code SessionEnd hook).
     // Does NOT close MCP transports — the client may start a new session on the next prompt.
     if (url.pathname === '/api/seal-active' && req.method === 'POST') {
@@ -502,7 +517,7 @@ export async function startDaemon(port?: number): Promise<void> {
     if ((url.pathname.startsWith('/api/local/') || url.pathname === '/api/seal-active') && req.method === 'OPTIONS') {
       res.writeHead(204, {
         'Access-Control-Allow-Origin': '*',
-        'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+        'Access-Control-Allow-Methods': 'GET, POST, DELETE, OPTIONS',
         'Access-Control-Allow-Headers': 'Content-Type',
       });
       res.end();

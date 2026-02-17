@@ -19,6 +19,15 @@ async function post<T>(path: string, body?: unknown): Promise<T> {
   return res.json() as Promise<T>;
 }
 
+async function del<T>(path: string): Promise<T> {
+  const res = await fetch(`${API}${path}`, { method: 'DELETE' });
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}));
+    throw new Error((data as { error?: string }).error ?? `${res.status} ${res.statusText}`);
+  }
+  return res.json() as Promise<T>;
+}
+
 // ── Data endpoints ───────────────────────────────────────────────────────────
 
 export interface SessionEvaluation {
@@ -116,4 +125,18 @@ export function postVerifyOtp(email: string, code: string): Promise<{ success: b
 
 export function postSync(): Promise<{ success: boolean; last_sync_at?: string; error?: string }> {
   return post('/api/local/sync');
+}
+
+// ── Delete ────────────────────────────────────────────────────────────────────
+
+export function deleteSession(sessionId: string): Promise<{ deleted: boolean; session_id: string; milestones_removed: number }> {
+  return del(`/api/local/sessions/${encodeURIComponent(sessionId)}`);
+}
+
+export function deleteConversation(conversationId: string): Promise<{ deleted: boolean; conversation_id: string; sessions_removed: number; milestones_removed: number }> {
+  return del(`/api/local/conversations/${encodeURIComponent(conversationId)}`);
+}
+
+export function deleteMilestone(milestoneId: string): Promise<{ deleted: boolean; milestone_id: string }> {
+  return del(`/api/local/milestones/${encodeURIComponent(milestoneId)}`);
 }

@@ -1,10 +1,13 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
+import { existsSync, unlinkSync } from 'node:fs';
+import { join } from 'node:path';
 import {
   readJson,
   writeJson,
   SESSIONS_FILE,
   MILESTONES_FILE,
   CONFIG_FILE,
+  SEALED_DIR,
 } from '@useai/shared';
 import type { SessionSeal, Milestone, UseaiConfig } from '@useai/shared';
 
@@ -15,7 +18,7 @@ function json(res: ServerResponse, status: number, data: unknown): void {
   res.writeHead(status, {
     'Content-Type': 'application/json',
     'Access-Control-Allow-Origin': '*',
-    'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+    'Access-Control-Allow-Methods': 'GET, POST, DELETE, OPTIONS',
     'Access-Control-Allow-Headers': 'Content-Type',
   });
   res.end(body);
@@ -286,6 +289,85 @@ export async function handleLocalVerifyOtp(req: IncomingMessage, res: ServerResp
     }
 
     json(res, 200, { success: true, email: data.user?.email, username: data.user?.username });
+  } catch (err) {
+    json(res, 500, { error: (err as Error).message });
+  }
+}
+
+// ── Delete Handlers ──────────────────────────────────────────────────────────
+
+export function handleDeleteSession(req: IncomingMessage, res: ServerResponse, sessionId: string): void {
+  try {
+    // Remove session from sessions.json
+    const sessions = readJson<SessionSeal[]>(SESSIONS_FILE, []);
+    const idx = sessions.findIndex(s => s.session_id === sessionId);
+    if (idx === -1) {
+      json(res, 404, { error: 'Session not found' });
+      return;
+    }
+    sessions.splice(idx, 1);
+    writeJson(SESSIONS_FILE, sessions);
+
+    // Remove milestones for this session
+    const milestones = readJson<Milestone[]>(MILESTONES_FILE, []);
+    const remaining = milestones.filter(m => m.session_id !== sessionId);
+    const milestonesRemoved = milestones.length - remaining.length;
+    if (milestonesRemoved > 0) writeJson(MILESTONES_FILE, remaining);
+
+    // Delete chain file
+    const chainPath = join(SEALED_DIR, `${sessionId}.jsonl`);
+    if (existsSync(chainPath)) unlinkSync(chainPath);
+
+    json(res, 200, { deleted: true, session_id: sessionId, milestones_removed: milestonesRemoved });
+  } catch (err) {
+    json(res, 500, { error: (err as Error).message });
+  }
+}
+
+export function handleDeleteConversation(req: IncomingMessage, res: ServerResponse, conversationId: string): void {
+  try {
+    // Find all sessions with this conversation_id
+    const sessions = readJson<SessionSeal[]>(SESSIONS_FILE, []);
+    const toDelete = sessions.filter(s => s.conversation_id === conversationId);
+    if (toDelete.length === 0) {
+      json(res, 404, { error: 'Conversation not found' });
+      return;
+    }
+
+    const sessionIds = new Set(toDelete.map(s => s.session_id));
+    const remaining = sessions.filter(s => s.conversation_id !== conversationId);
+    writeJson(SESSIONS_FILE, remaining);
+
+    // Remove milestones for all these sessions
+    const milestones = readJson<Milestone[]>(MILESTONES_FILE, []);
+    const remainingMilestones = milestones.filter(m => !sessionIds.has(m.session_id));
+    const milestonesRemoved = milestones.length - remainingMilestones.length;
+    if (milestonesRemoved > 0) writeJson(MILESTONES_FILE, remainingMilestones);
+
+    // Delete chain files
+    for (const sid of sessionIds) {
+      const chainPath = join(SEALED_DIR, `${sid}.jsonl`);
+      if (existsSync(chainPath)) unlinkSync(chainPath);
+    }
+
+    json(res, 200, { deleted: true, conversation_id: conversationId, sessions_removed: sessionIds.size, milestones_removed: milestonesRemoved });
+  } catch (err) {
+    json(res, 500, { error: (err as Error).message });
+  }
+}
+
+export function handleDeleteMilestone(req: IncomingMessage, res: ServerResponse, milestoneId: string): void {
+  try {
+    const milestones = readJson<Milestone[]>(MILESTONES_FILE, []);
+    const idx = milestones.findIndex(m => m.id === milestoneId);
+    if (idx === -1) {
+      json(res, 404, { error: 'Milestone not found' });
+      return;
+    }
+    milestones.splice(idx, 1);
+    writeJson(MILESTONES_FILE, milestones);
+
+    json(res, 200, { deleted: true, milestone_id: milestoneId });
   } catch (err) {
     json(res, 500, { error: (err as Error).message });
   }

@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import type { SessionSeal, Milestone, LocalConfig, HealthInfo } from './lib/api';
-import { fetchSessions, fetchMilestones, fetchConfig, fetchHealth } from './lib/api';
+import { fetchSessions, fetchMilestones, fetchConfig, fetchHealth, deleteSession as apiDeleteSession, deleteConversation as apiDeleteConversation, deleteMilestone as apiDeleteMilestone } from './lib/api';
 
 export type TimeScale = '15m' | '30m' | '1h' | '12h' | '24h' | '7d' | '30d';
 
@@ -40,9 +40,12 @@ export interface DashboardState {
   setTimeScale: (s: TimeScale) => void;
   setFilter: (key: keyof Filters, value: string) => void;
   setActiveTab: (tab: ActiveTab) => void;
+  deleteSession: (sessionId: string) => Promise<void>;
+  deleteConversation: (conversationId: string) => Promise<void>;
+  deleteMilestone: (milestoneId: string) => Promise<void>;
 }
 
-export const useDashboardStore = create<DashboardState>((set) => ({
+export const useDashboardStore = create<DashboardState>((set, get) => ({
   sessions: [],
   milestones: [],
   config: null,
@@ -99,5 +102,42 @@ export const useDashboardStore = create<DashboardState>((set) => ({
   setActiveTab: (tab) => {
     try { localStorage.setItem('useai-active-tab', tab); } catch { /* ignore */ }
     set({ activeTab: tab });
+  },
+
+  deleteSession: async (sessionId) => {
+    const prev = { sessions: get().sessions, milestones: get().milestones };
+    set({
+      sessions: prev.sessions.filter(s => s.session_id !== sessionId),
+      milestones: prev.milestones.filter(m => m.session_id !== sessionId),
+    });
+    try {
+      await apiDeleteSession(sessionId);
+    } catch {
+      set(prev);
+    }
+  },
+
+  deleteConversation: async (conversationId) => {
+    const prev = { sessions: get().sessions, milestones: get().milestones };
+    const sessionIds = new Set(prev.sessions.filter(s => s.conversation_id === conversationId).map(s => s.session_id));
+    set({
+      sessions: prev.sessions.filter(s => s.conversation_id !== conversationId),
+      milestones: prev.milestones.filter(m => !sessionIds.has(m.session_id)),
+    });
+    try {
+      await apiDeleteConversation(conversationId);
+    } catch {
+      set(prev);
+    }
+  },
+
+  deleteMilestone: async (milestoneId) => {
+    const prev = { milestones: get().milestones };
+    set({ milestones: prev.milestones.filter(m => m.id !== milestoneId) });
+    try {
+      await apiDeleteMilestone(milestoneId);
+    } catch {
+      set(prev);
+    }
   },
 }));
