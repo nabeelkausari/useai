@@ -72,7 +72,7 @@ export function computeStats(sessions: SessionSeal[], milestones: Milestone[] = 
   };
 }
 
-function calculateStreak(sessions: SessionSeal[]): number {
+export function calculateStreak(sessions: SessionSeal[]): number {
   if (sessions.length === 0) return 0;
 
   const days = new Set<string>();

@@ -227,13 +227,15 @@ async function cleanupSession(
 
 function handleHealth(
   res: ServerResponse,
-  sessionsSize: number,
+  activeFileCount: number,
+  mcpConnections: number,
   startedAt: number,
 ): void {
   const body = JSON.stringify({
     status: 'ok',
     version: '1.2.3',
-    active_sessions: sessionsSize,
+    active_sessions: activeFileCount,
+    mcp_connections: mcpConnections,
     uptime_seconds: Math.round((Date.now() - startedAt) / 1000),
   });
   res.writeHead(200, { 'Content-Type': 'application/json' });
@@ -440,12 +442,13 @@ describe('daemon helpers', () => {
       const now = Date.now();
       const startedAt = now - 120_000;
 
-      handleHealth(res as unknown as ServerResponse, 3, startedAt);
+      handleHealth(res as unknown as ServerResponse, 3, 5, startedAt);
 
       const parsed = JSON.parse(res._body);
       expect(parsed.status).toBe('ok');
       expect(parsed.version).toBe('1.2.3');
       expect(parsed.active_sessions).toBe(3);
+      expect(parsed.mcp_connections).toBe(5);
     });
 
     it('calculates uptime in whole seconds', () => {
@@ -453,7 +456,7 @@ describe('daemon helpers', () => {
       const now = Date.now();
       const startedAt = now - 300_000; // 5 minutes
 
-      handleHealth(res as unknown as ServerResponse, 0, startedAt);
+      handleHealth(res as unknown as ServerResponse, 0, 0, startedAt);
 
       const parsed = JSON.parse(res._body);
       expect(parsed.uptime_seconds).toBe(300);
@@ -462,7 +465,7 @@ describe('daemon helpers', () => {
     it('sets HTTP 200 status and application/json Content-Type', () => {
       const res = createMockResponse();
 
-      handleHealth(res as unknown as ServerResponse, 0, Date.now());
+      handleHealth(res as unknown as ServerResponse, 0, 0, Date.now());
 
       expect(res._statusCode).toBe(200);
       expect(res._headers['Content-Type']).toBe('application/json');
@@ -471,10 +474,11 @@ describe('daemon helpers', () => {
     it('reports zero active sessions when map is empty', () => {
       const res = createMockResponse();
 
-      handleHealth(res as unknown as ServerResponse, 0, Date.now());
+      handleHealth(res as unknown as ServerResponse, 0, 0, Date.now());
 
       const parsed = JSON.parse(res._body);
       expect(parsed.active_sessions).toBe(0);
+      expect(parsed.mcp_connections).toBe(0);
       expect(parsed.uptime_seconds).toBe(0);
     });
 
@@ -483,7 +487,7 @@ describe('daemon helpers', () => {
       const now = Date.now();
       const startedAt = now - 1500; // 1.5s → rounds to 2
 
-      handleHealth(res as unknown as ServerResponse, 1, startedAt);
+      handleHealth(res as unknown as ServerResponse, 1, 2, startedAt);
 
       const parsed = JSON.parse(res._body);
       expect(parsed.uptime_seconds).toBe(2);
@@ -492,11 +496,12 @@ describe('daemon helpers', () => {
     it('includes all four required keys in the response', () => {
       const res = createMockResponse();
 
-      handleHealth(res as unknown as ServerResponse, 5, Date.now() - 60_000);
+      handleHealth(res as unknown as ServerResponse, 5, 3, Date.now() - 60_000);
 
       const parsed = JSON.parse(res._body);
       expect(Object.keys(parsed).sort()).toEqual([
         'active_sessions',
+        'mcp_connections',
         'status',
         'uptime_seconds',
         'version',

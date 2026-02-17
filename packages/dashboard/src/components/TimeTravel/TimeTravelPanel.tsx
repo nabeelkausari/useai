@@ -198,9 +198,9 @@ export function TimeTravelPanel({
   return (
     <div className="flex flex-col bg-bg-surface-1/40 border border-border/50 rounded-2xl overflow-hidden mb-8 shadow-xl backdrop-blur-md">
       {/* Top bar */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between px-6 py-5 border-b border-border/50 gap-6">
+      <div className="flex flex-col md:flex-row md:items-center justify-between px-6 py-3 border-b border-border/50 gap-4">
         {/* Left: Time + date display */}
-        <div className="flex flex-col items-start gap-1.5">
+        <div className="flex flex-col items-start gap-0.5">
           <div className="flex items-center gap-3">
             <div className="flex items-center gap-2 h-8">
               {isEditingTime ? (
@@ -211,7 +211,8 @@ export function TimeTravelPanel({
                   onChange={(e) => setTimeInput(e.target.value)}
                   onBlur={commitTimeEdit}
                   onKeyDown={handleTimeKeyDown}
-                  className="text-2xl font-mono font-bold tracking-tight bg-bg-surface-2 border border-accent rounded-lg px-2 -ml-2 w-[165px] outline-none text-text-primary shadow-[0_0_10px_rgba(99,102,241,0.2)]"
+                  className="text-xl font-mono font-bold tracking-tight bg-bg-surface-2 border border-accent rounded-lg px-2 -ml-2 w-[155px] outline-none text-text-primary"
+                  style={{ boxShadow: '0 0 10px rgba(var(--accent-rgb), 0.2)' }}
                 />
               ) : (
                 <button
@@ -221,7 +222,7 @@ export function TimeTravelPanel({
                 >
                   <Clock className={`w-5 h-5 ${isLive ? 'text-text-muted' : 'text-accent'}`} />
                   <span
-                    className={`text-2xl font-mono font-bold tracking-tight tabular-nums ${isLive ? 'text-text-primary' : 'text-accent'}`}
+                    className={`text-xl font-mono font-bold tracking-tight tabular-nums ${isLive ? 'text-text-primary' : 'text-accent'}`}
                   >
                     {new Date(effectiveTime).toLocaleTimeString([], {
                       hour12: true,
@@ -280,7 +281,7 @@ export function TimeTravelPanel({
                 onClick={() => onScaleChange(s)}
                 className={`px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider rounded-lg transition-all ${
                   scale === s
-                    ? 'bg-accent text-white shadow-lg shadow-accent/20'
+                    ? 'bg-bg-surface-3 text-text-primary shadow-sm'
                     : 'text-text-muted hover:text-text-primary hover:bg-bg-surface-2'
                 }`}
                 title={SCALE_LABELS[s]}

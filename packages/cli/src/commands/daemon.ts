@@ -13,6 +13,7 @@ import {
   installAutostart,
   removeAutostart,
   isAutostartInstalled,
+  recoverAutostart,
 } from '@useai/shared';
 import { formatDuration } from '@useai/shared/utils';
 
@@ -172,11 +173,34 @@ const autostartStatusCommand = new Command('status')
     }
   });
 
+const autostartRecoverCommand = new Command('recover')
+  .description('Recover auto-start from disabled/failed state (after crash loops)')
+  .action(() => {
+    const platform = detectPlatform();
+    if (platform === 'unsupported') {
+      console.log(chalk.red(`  ✗ Auto-start is not supported on ${process.platform}`));
+      return;
+    }
+
+    if (!isAutostartInstalled()) {
+      console.log(chalk.yellow('  Auto-start is not installed. Run: useai daemon autostart install'));
+      return;
+    }
+
+    const result = recoverAutostart();
+    if (result.recovered) {
+      console.log(chalk.green(`  ✓ ${result.message}`));
+    } else {
+      console.log(chalk.yellow(`  ${result.message}`));
+    }
+  });
+
 const autostartCommand = new Command('autostart')
   .description('Manage auto-start service')
   .addCommand(autostartInstallCommand)
   .addCommand(autostartRemoveCommand)
-  .addCommand(autostartStatusCommand);
+  .addCommand(autostartStatusCommand)
+  .addCommand(autostartRecoverCommand);
 
 // ── Parent command ─────────────────────────────────────────────────────────────
 

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useDashboardStore, SCALE_MS } from './store';
-import { computeStats, filterSessionsByWindow, filterMilestonesByWindow, getTimeContextLabel } from './lib/stats';
+import { computeStats, calculateStreak, filterSessionsByWindow, filterMilestonesByWindow, getTimeContextLabel } from './lib/stats';
 import { Header } from './components/Header';
 import { StatsBar } from './components/StatsBar';
 import { SummaryChips } from './components/SummaryChips';
@@ -14,7 +14,6 @@ import { DailyRecap } from './components/DailyRecap';
 import { EvaluationSummary } from './components/EvaluationSummary';
 import { SkillRadar } from './components/SkillRadar';
 import { RecentMilestones } from './components/RecentMilestones';
-import { TabBar } from './components/TabBar';
 import { Filter, Eye, EyeOff } from 'lucide-react';
 import type { SessionSeal, Milestone } from './lib/api';
 import type { Filters } from './store';
@@ -43,13 +42,15 @@ function SessionsTab({
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between px-1">
-        <h2 className="text-sm font-bold text-text-muted uppercase tracking-widest">
-          Activity Feed
-        </h2>
         <div className="flex items-center gap-2">
+          <h2 className="text-sm font-bold text-text-muted uppercase tracking-widest">
+            Activity Feed
+          </h2>
           <span className="text-[10px] text-text-muted font-mono bg-bg-surface-2 px-2 py-0.5 rounded">
             {filteredSessions.length} Sessions
           </span>
+        </div>
+        <div className="flex items-center gap-2">
           <button
             onClick={() => setGlobalShowPublic((v) => !v)}
             className={`p-1.5 rounded-md border transition-all duration-200 ${
@@ -136,13 +137,11 @@ export function App() {
 
   const isLive = timeTravelTime === null;
 
-  // Compute visible window for time machine
+  // Compute visible window — right-edge anchored (effectiveTime = right edge)
   const effectiveTime = timeTravelTime ?? Date.now();
-  const windowHalf = SCALE_MS[timeScale] / 2;
-  const windowStart = effectiveTime - windowHalf;
-  const windowEnd = effectiveTime + windowHalf;
+  const windowStart = effectiveTime - SCALE_MS[timeScale];
+  const windowEnd = effectiveTime;
 
-  // CRITICAL FIX: Always apply time window filtering, even in live mode
   const filteredSessions = useMemo(
     () => filterSessionsByWindow(sessions, windowStart, windowEnd),
     [sessions, windowStart, windowEnd],
@@ -155,6 +154,9 @@ export function App() {
 
   // Compute stats from filtered data
   const stats = useMemo(() => computeStats(filteredSessions, filteredMilestones), [filteredSessions, filteredMilestones]);
+
+  // Streak is always computed from ALL sessions, not the time window
+  const globalStreak = useMemo(() => calculateStreak(sessions), [sessions]);
 
   // Time context label for header
   const timeContextLabel = useMemo(
@@ -169,8 +171,9 @@ export function App() {
   }, [isLive, effectiveTime]);
 
   const handleDayClick = (date: string) => {
-    const midday = new Date(`${date}T12:00:00`).getTime();
-    setTimeTravelTime(midday);
+    // Right-edge anchored: set to end of day so the full day is visible
+    const endOfDay = new Date(`${date}T23:59:59`).getTime();
+    setTimeTravelTime(endOfDay);
     setTimeScale('24h');
   };
 
@@ -185,7 +188,7 @@ export function App() {
   return (
     <div className="min-h-screen bg-bg-base selection:bg-accent/30 selection:text-text-primary">
       <div className="max-w-[1000px] mx-auto px-6 py-6">
-        <Header health={health} timeContextLabel={timeContextLabel} />
+        <Header health={health} timeContextLabel={timeContextLabel} activeTab={activeTab} onTabChange={setActiveTab} />
 
         <div className="space-y-1">
           {/* Persistent top section */}
@@ -201,15 +204,12 @@ export function App() {
           <StatsBar
             totalHours={stats.totalHours}
             totalSessions={stats.totalSessions}
-            currentStreak={stats.currentStreak}
+            currentStreak={globalStreak}
             filesTouched={stats.filesTouched}
             featuresShipped={stats.featuresShipped}
             bugsFixed={stats.bugsFixed}
             complexSolved={stats.complexSolved}
           />
-
-          {/* Tab navigation */}
-          <TabBar activeTab={activeTab} onTabChange={setActiveTab} />
 
           {/* Tab content */}
           {activeTab === 'sessions' && (
@@ -239,7 +239,7 @@ export function App() {
                 <SkillRadar
                   sessions={filteredSessions}
                   milestones={filteredMilestones}
-                  streak={stats.currentStreak}
+                  streak={globalStreak}
                 />
               </div>
 

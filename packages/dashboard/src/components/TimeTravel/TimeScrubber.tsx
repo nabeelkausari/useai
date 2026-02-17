@@ -126,13 +126,12 @@ export function TimeScrubber({
     setDragging(false);
   }, []);
 
-  // Generate ticks
+  // Generate ticks — right-edge anchored (value = right edge)
   const ticks = useMemo(() => {
     if (!width || pxPerMs === 0) return [];
 
-    const halfDuration = config.visibleDuration / 2;
-    const startTime = value - halfDuration;
-    const endTime = value + halfDuration;
+    const startTime = value - config.visibleDuration;
+    const endTime = value;
     const renderStart = startTime - config.majorTickInterval;
     const renderEnd = endTime + config.majorTickInterval;
 
@@ -176,13 +175,12 @@ export function TimeScrubber({
     [sessions],
   );
 
-  // Visible session blocks
+  // Visible session blocks — right-edge anchored
   const sessionBlocks = useMemo(() => {
     if (!width || pxPerMs === 0) return [];
 
-    const halfDuration = config.visibleDuration / 2;
-    const startTime = value - halfDuration;
-    const endTime = value + halfDuration;
+    const startTime = value - config.visibleDuration;
+    const endTime = value;
 
     return parsedSessions
       .filter((s) => s.start <= endTime && s.end >= startTime)
@@ -202,13 +200,12 @@ export function TimeScrubber({
     [milestones],
   );
 
-  // Visible milestone dots (binary search for range)
+  // Visible milestone dots (binary search for range) — right-edge anchored
   const milestoneDots = useMemo(() => {
     if (!width || pxPerMs === 0 || !parsedMilestones.length) return [];
 
-    const halfDuration = config.visibleDuration / 2;
-    const startTime = value - halfDuration;
-    const endTime = value + halfDuration;
+    const startTime = value - config.visibleDuration;
+    const endTime = value;
 
     // Binary search for start
     let lo = 0,
@@ -258,7 +255,7 @@ export function TimeScrubber({
   }, [value, tooltip]);
 
   return (
-    <div className="relative h-20">
+    <div className="relative h-16">
       <div
         className="absolute inset-0 bg-transparent border-t border-border/50 overflow-hidden select-none touch-none cursor-grab active:cursor-grabbing"
         ref={containerRef}
@@ -267,14 +264,11 @@ export function TimeScrubber({
         onPointerUp={handlePointerUp}
         style={{ touchAction: 'none' }}
       >
-        {/* Playhead */}
-        <div className="absolute left-1/2 top-0 bottom-0 w-[2px] bg-accent z-30 -translate-x-1/2 shadow-[0_0_15px_rgba(99,102,241,0.5)]">
-          <div className="absolute top-0 left-1/2 -translate-x-1/2 w-3 h-3 bg-accent rounded-b-full" />
-          <div className="absolute bottom-0 left-1/2 -translate-x-1/2 w-3 h-3 bg-accent rounded-t-full" />
-        </div>
+        {/* Right-edge "now" indicator */}
+        <div className="absolute right-0 top-0 bottom-0 w-[2px] bg-accent/40 z-30" />
 
-        {/* Ticks + markers container (centered on playhead) */}
-        <div className="absolute inset-0 left-1/2 top-0 bottom-0 pointer-events-none">
+        {/* Ticks + markers container (anchored at right edge) */}
+        <div className="absolute right-0 top-0 bottom-0 w-0 pointer-events-none">
           {/* Ticks */}
           {ticks.map((tick) => (
             <div
@@ -287,7 +281,7 @@ export function TimeScrubber({
               }}
             >
               {tick.type === 'major' && tick.label && (
-                <span className="absolute top-3 left-2 text-[9px] font-bold text-text-muted uppercase tracking-wider whitespace-nowrap bg-bg-surface-1/80 px-1 py-0.5 rounded">
+                <span className="absolute top-2 left-2 text-[9px] font-bold text-text-muted uppercase tracking-wider whitespace-nowrap bg-bg-surface-1/80 px-1 py-0.5 rounded">
                   {tick.label}
                 </span>
               )}
@@ -303,9 +297,9 @@ export function TimeScrubber({
                 left: block.leftOffset,
                 width: Math.max(block.width, 3),
                 height: '45%',
-                backgroundColor: 'rgba(99, 102, 241, 0.15)',
-                borderTop: '2px solid rgba(99, 102, 241, 0.5)',
-                boxShadow: 'inset 0 1px 10px rgba(99, 102, 241, 0.05)',
+                backgroundColor: 'rgba(var(--accent-rgb), 0.15)',
+                borderTop: '2px solid rgba(var(--accent-rgb), 0.5)',
+                boxShadow: 'inset 0 1px 10px rgba(var(--accent-rgb), 0.05)',
               }}
               onMouseEnter={(e) => {
                 const rect = e.currentTarget.getBoundingClientRect();
@@ -324,7 +318,7 @@ export function TimeScrubber({
           {milestoneDots.map((dot, i) => (
             <div
               key={i}
-              className="absolute bottom-3 pointer-events-auto cursor-pointer z-40 transition-transform hover:scale-125"
+              className="absolute bottom-2 pointer-events-auto cursor-pointer z-40 transition-transform hover:scale-125"
               style={{
                 left: dot.offset,
                 transform: 'translateX(-50%)',

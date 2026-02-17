@@ -9,13 +9,18 @@
   --text-primary: #fafafa;
   --text-secondary: #a1a1aa;
   --text-muted: #71717a;
-  --accent: #6366f1;
-  --accent-bright: #818cf8;
-  --accent-dim: #3730a3;
+  --accent: #b4f82c;
+  --accent-rgb: 180, 248, 44;
+  --accent-bright: #d4fc6e;
+  --accent-dim: #4d7c0f;
   --border: #27272a;
-  --border-accent: rgba(99, 102, 241, 0.2);
+  --border-accent: rgba(var(--accent-rgb), 0.2);
   --glass-bg: rgba(24, 24, 27, 0.7);
   --glass-border: rgba(255, 255, 255, 0.05);
+  --streak: #f59e0b;
+  --streak-bg: rgba(245, 158, 11, 0.06);
+  --streak-border: rgba(245, 158, 11, 0.2);
+  --streak-muted: rgba(245, 158, 11, 0.5);
 }
 
 @media (prefers-color-scheme: light) {
@@ -27,13 +32,18 @@
     --text-primary: #09090b;
     --text-secondary: #52525b;
     --text-muted: #71717a;
-    --accent: #4f46e5;
-    --accent-bright: #6366f1;
-    --accent-dim: #e0e7ff;
+    --accent: #4d7c0f;
+    --accent-rgb: 77, 124, 15;
+    --accent-bright: #65a30d;
+    --accent-dim: #f7fee7;
     --border: #e4e4e7;
-    --border-accent: rgba(79, 70, 229, 0.1);
+    --border-accent: rgba(var(--accent-rgb), 0.1);
     --glass-bg: rgba(255, 255, 255, 0.7);
     --glass-border: rgba(0, 0, 0, 0.05);
+    --streak: #b45309;
+    --streak-bg: rgba(180, 83, 9, 0.06);
+    --streak-border: rgba(180, 83, 9, 0.2);
+    --streak-muted: rgba(180, 83, 9, 0.5);
   }
 }
 
@@ -61,6 +71,12 @@
   --color-border: var(--border);
   --color-border-accent: var(--border-accent);
 
+  /* Streak (global, not time-bound) */
+  --color-streak: var(--streak);
+  --color-streak-bg: var(--streak-bg);
+  --color-streak-border: var(--streak-border);
+  --color-streak-muted: var(--streak-muted);
+
   /* Semantic */
   --color-success: #10b981;
   --color-error: #ef4444;
@@ -72,7 +88,7 @@
 }
 
 ::selection {
-  background: rgba(99, 102, 241, 0.3);
+  background: rgba(var(--accent-rgb), 0.3);
   color: var(--color-text-primary);
 }
 
@@ -126,7 +142,7 @@ body {
   content: '';
   position: absolute;
   inset: -1px;
-  background: linear-gradient(45deg, transparent, rgba(99, 102, 241, 0.1), transparent);
+  background: linear-gradient(45deg, transparent, rgba(var(--accent-rgb), 0.1), transparent);
   border-radius: inherit;
   z-index: -1;
   pointer-events: none;

@@ -14,5 +14,6 @@ export {
   installAutostart,
   removeAutostart,
   isAutostartInstalled,
+  recoverAutostart,
   type Platform,
 } from './autostart.js';

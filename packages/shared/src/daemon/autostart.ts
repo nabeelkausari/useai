@@ -25,13 +25,28 @@ export function detectPlatform(): Platform {
 
 // ── macOS (launchd) ───────────────────────────────────────────────────────────
 
+const LAUNCHD_LABEL = 'dev.useai.daemon';
+
+function getLaunchdDomain(): string {
+  try {
+    const uid = execSync('id -u', { encoding: 'utf-8' }).trim();
+    return `gui/${uid}`;
+  } catch {
+    return `gui/${process.getuid?.() ?? 501}`;
+  }
+}
+
+function getLaunchdServiceTarget(): string {
+  return `${getLaunchdDomain()}/${LAUNCHD_LABEL}`;
+}
+
 function buildPlist(npxPath: string, nodePath: string): string {
   return `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
   <key>Label</key>
-  <string>dev.useai.daemon</string>
+  <string>${LAUNCHD_LABEL}</string>
   <key>ProgramArguments</key>
   <array>
     <string>${npxPath}</string>
@@ -50,6 +65,10 @@ function buildPlist(npxPath: string, nodePath: string): string {
   </dict>
   <key>ThrottleInterval</key>
   <integer>10</integer>
+  <key>ExitTimeOut</key>
+  <integer>10</integer>
+  <key>ProcessType</key>
+  <string>Background</string>
   <key>StandardOutPath</key>
   <string>${DAEMON_LOG_FILE}</string>
   <key>StandardErrorPath</key>
@@ -67,17 +86,25 @@ function buildPlist(npxPath: string, nodePath: string): string {
 function installMacos(): void {
   const npxPath = resolveNpxPath();
   const nodePath = buildNodePath();
+  const target = getLaunchdServiceTarget();
+  const domain = getLaunchdDomain();
 
   mkdirSync(dirname(LAUNCHD_PLIST_PATH), { recursive: true });
   writeFileSync(LAUNCHD_PLIST_PATH, buildPlist(npxPath, nodePath));
 
-  // Unload first if already loaded (idempotent)
-  try { execSync(`launchctl unload "${LAUNCHD_PLIST_PATH}" 2>/dev/null`, { stdio: 'ignore' }); } catch { /* ignore */ }
-  execSync(`launchctl load "${LAUNCHD_PLIST_PATH}"`, { stdio: 'ignore' });
+  // Bootout first if already loaded (idempotent)
+  try { execSync(`launchctl bootout ${target} 2>/dev/null`, { stdio: 'ignore' }); } catch { /* ignore */ }
+
+  // Enable the service (clears disabled state from prior crash loops)
+  try { execSync(`launchctl enable ${target}`, { stdio: 'ignore' }); } catch { /* ignore */ }
+
+  // Bootstrap the service
+  execSync(`launchctl bootstrap ${domain} "${LAUNCHD_PLIST_PATH}"`, { stdio: 'ignore' });
 }
 
 function removeMacos(): void {
-  try { execSync(`launchctl unload "${LAUNCHD_PLIST_PATH}" 2>/dev/null`, { stdio: 'ignore' }); } catch { /* ignore */ }
+  const target = getLaunchdServiceTarget();
+  try { execSync(`launchctl bootout ${target} 2>/dev/null`, { stdio: 'ignore' }); } catch { /* ignore */ }
   try { if (existsSync(LAUNCHD_PLIST_PATH)) unlinkSync(LAUNCHD_PLIST_PATH); } catch { /* ignore */ }
 }
 
@@ -91,6 +118,8 @@ function buildSystemdUnit(npxPath: string, nodePath: string): string {
   return `[Unit]
 Description=UseAI Daemon
 After=network.target
+StartLimitBurst=5
+StartLimitIntervalSec=60
 
 [Service]
 Type=simple
@@ -111,6 +140,8 @@ function installLinux(): void {
   mkdirSync(dirname(SYSTEMD_SERVICE_PATH), { recursive: true });
   writeFileSync(SYSTEMD_SERVICE_PATH, buildSystemdUnit(npxPath, nodePath));
 
+  // Clear any prior failed state before enabling
+  try { execSync('systemctl --user reset-failed useai-daemon.service', { stdio: 'ignore' }); } catch { /* ignore */ }
   execSync('systemctl --user daemon-reload', { stdio: 'ignore' });
   execSync('systemctl --user enable --now useai-daemon.service', { stdio: 'ignore' });
 }
@@ -181,5 +212,47 @@ export function isAutostartInstalled(): boolean {
     case 'linux': return isLinuxInstalled();
     case 'windows': return isWindowsInstalled();
     default: return false;
+  }
+}
+
+/** Recover auto-start from a disabled/failed state caused by crash loops. */
+export function recoverAutostart(): { recovered: boolean; message: string } {
+  const platform = detectPlatform();
+
+  switch (platform) {
+    case 'macos': {
+      if (!existsSync(LAUNCHD_PLIST_PATH)) {
+        return { recovered: false, message: 'Auto-start is not installed (plist missing)' };
+      }
+      const target = getLaunchdServiceTarget();
+      const domain = getLaunchdDomain();
+      try {
+        // Re-enable (clears disabled state from crash loops)
+        execSync(`launchctl enable ${target}`, { stdio: 'ignore' });
+        // Bootout first in case it's loaded in a bad state
+        try { execSync(`launchctl bootout ${target} 2>/dev/null`, { stdio: 'ignore' }); } catch { /* ignore */ }
+        // Bootstrap to start it
+        execSync(`launchctl bootstrap ${domain} "${LAUNCHD_PLIST_PATH}"`, { stdio: 'ignore' });
+        return { recovered: true, message: 'Re-enabled and bootstrapped launchd service' };
+      } catch (e) {
+        return { recovered: false, message: `Failed to recover: ${(e as Error).message}` };
+      }
+    }
+    case 'linux': {
+      if (!existsSync(SYSTEMD_SERVICE_PATH)) {
+        return { recovered: false, message: 'Auto-start is not installed (unit file missing)' };
+      }
+      try {
+        execSync('systemctl --user reset-failed useai-daemon.service', { stdio: 'ignore' });
+        execSync('systemctl --user start useai-daemon.service', { stdio: 'ignore' });
+        return { recovered: true, message: 'Reset systemd failed state and started service' };
+      } catch (e) {
+        return { recovered: false, message: `Failed to recover: ${(e as Error).message}` };
+      }
+    }
+    case 'windows':
+      return { recovered: false, message: 'Recovery is not needed on Windows (no crash loop protection)' };
+    default:
+      return { recovered: false, message: `Unsupported platform: ${process.platform}` };
   }
 }

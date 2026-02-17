@@ -111,6 +111,7 @@ export interface HealthInfo {
   status: string;
   version: string;
   active_sessions: number;
+  mcp_connections: number;
   uptime_seconds: number;
 }
 

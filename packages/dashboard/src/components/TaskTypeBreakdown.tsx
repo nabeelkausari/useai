@@ -1,7 +1,7 @@
 import { motion } from 'motion/react';
 
 const TASK_TYPE_COLORS: Record<string, string> = {
-  coding: '#6366f1',
+  coding: '#b4f82c',
   debugging: '#f87171',
   testing: '#60a5fa',
   planning: '#a78bfa',

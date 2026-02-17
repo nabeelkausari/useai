@@ -22,6 +22,9 @@ import {
   buildChainRecord,
   decryptKeystore,
   generateKeystore,
+  fetchDaemonHealth,
+  findPidsByPort,
+  killDaemon,
 } from '@useai/shared';
 import type { SessionSeal, ChainRecord, Keystore } from '@useai/shared';
 import { SessionState } from './session-state.js';
@@ -388,11 +391,20 @@ async function cleanupSession(sessionId: string): Promise<void> {
 
 const startedAt = Date.now();
 
+function countActiveSessionFiles(): number {
+  try {
+    return readdirSync(ACTIVE_DIR).filter(f => f.endsWith('.jsonl')).length;
+  } catch {
+    return 0;
+  }
+}
+
 function handleHealth(res: ServerResponse): void {
   const body = JSON.stringify({
     status: 'ok',
     version: VERSION,
-    active_sessions: sessions.size,
+    active_sessions: countActiveSessionFiles(),
+    mcp_connections: sessions.size,
     uptime_seconds: Math.round((Date.now() - startedAt) / 1000),
   });
   res.writeHead(200, { 'Content-Type': 'application/json' });
@@ -415,6 +427,70 @@ function parseBody(req: IncomingMessage): Promise<unknown> {
     });
     req.on('error', reject);
   });
+}
+
+// ── EADDRINUSE resilience ──────────────────────────────────────────────────────
+
+async function listenWithRetry(
+  server: ReturnType<typeof createServer>,
+  port: number,
+  maxRetries = 3,
+): Promise<void> {
+  for (let attempt = 1; attempt <= maxRetries; attempt++) {
+    try {
+      await new Promise<void>((resolve, reject) => {
+        const onError = (err: Error) => {
+          server.removeListener('listening', onListening);
+          reject(err);
+        };
+        const onListening = () => {
+          server.removeListener('error', onError);
+          resolve();
+        };
+        server.once('error', onError);
+        server.once('listening', onListening);
+        server.listen(port, '127.0.0.1');
+      });
+      return; // Successfully listening
+    } catch (err: unknown) {
+      const code = (err as NodeJS.ErrnoException).code;
+
+      if (code !== 'EADDRINUSE') {
+        console.error(`Server error: ${(err as Error).message}`);
+        process.exit(0); // Clean exit to prevent service manager crash loop
+      }
+
+      console.log(`Port ${port} already in use (attempt ${attempt}/${maxRetries})`);
+
+      // Check if the existing process is a healthy UseAI daemon
+      const health = await fetchDaemonHealth(port);
+
+      if (health && health['version'] === VERSION) {
+        console.log(`Healthy daemon v${VERSION} already running on port ${port}, exiting cleanly`);
+        process.exit(0); // Clean exit — service manager won't restart
+      }
+
+      if (attempt >= maxRetries) {
+        console.log('All retry attempts exhausted, exiting cleanly to prevent crash loop');
+        process.exit(0);
+      }
+
+      // Unhealthy or version mismatch — try to kill and retry
+      console.log(`Killing existing process on port ${port}...`);
+      await killDaemon();
+
+      // Also kill by port in case PID file is stale
+      const pids = findPidsByPort(port);
+      for (const pid of pids) {
+        if (pid !== process.pid) {
+          try { process.kill(pid, 'SIGKILL'); } catch { /* ignore */ }
+        }
+      }
+
+      // Wait for port to be released
+      await new Promise((r) => setTimeout(r, 1000));
+    }
+  }
 }
 
 // ── Daemon entry point ─────────────────────────────────────────────────────────
@@ -645,15 +721,7 @@ export async function startDaemon(port?: number): Promise<void> {
     }
   });
 
-  // Write PID file
-  const pidData = JSON.stringify({
-    pid: process.pid,
-    port: listenPort,
-    started_at: new Date().toISOString(),
-  });
-  writeFileSync(DAEMON_PID_FILE, pidData + '\n');
-
-  // Graceful shutdown
+  // Graceful shutdown — register BEFORE listen so SIGTERM works during retry waits
   const shutdown = async (signal: string) => {
     // Seal all active sessions
     for (const [sid] of sessions) {
@@ -678,8 +746,17 @@ export async function startDaemon(port?: number): Promise<void> {
   process.on('SIGTERM', () => shutdown('SIGTERM'));
   process.on('SIGINT', () => shutdown('SIGINT'));
 
-  server.listen(listenPort, '127.0.0.1', () => {
-    console.log(`UseAI daemon listening on http://127.0.0.1:${listenPort}`);
-    console.log(`PID: ${process.pid}`);
+  // Listen with EADDRINUSE resilience
+  await listenWithRetry(server, listenPort);
+
+  // Write PID file AFTER successful listen (avoids stale PID file on bind failure)
+  const pidData = JSON.stringify({
+    pid: process.pid,
+    port: listenPort,
+    started_at: new Date().toISOString(),
   });
+  writeFileSync(DAEMON_PID_FILE, pidData + '\n');
+
+  console.log(`UseAI daemon listening on http://127.0.0.1:${listenPort}`);
+  console.log(`PID: ${process.pid}`);
 }

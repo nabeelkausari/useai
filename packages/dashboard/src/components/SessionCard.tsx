@@ -68,7 +68,7 @@ function ScoreBar({ score }: { score: number }) {
 /* Keep ring as alternative — uncomment to switch back */
 // function ScoreRing({ score }: { score: number }) { ... }
 
-function EvaluationDetail({ evaluation }: { evaluation: SessionEvaluation }) {
+function EvaluationDetail({ evaluation, showPublic = false }: { evaluation: SessionEvaluation; showPublic?: boolean }) {
   const metrics = [
     { label: 'Prompt', value: evaluation.prompt_quality, reason: evaluation.prompt_quality_reason, Icon: MessageSquare },
     { label: 'Context', value: evaluation.context_provided, reason: evaluation.context_provided_reason, Icon: FileText },
@@ -90,7 +90,7 @@ function EvaluationDetail({ evaluation }: { evaluation: SessionEvaluation }) {
         ))}
       </div>
 
-      {hasReasons && (
+      {!showPublic && hasReasons && (
         <div className="mt-1.5 pt-1.5 border-t border-border/15 space-y-1">
           {evaluation.task_outcome_reason && (
             <div className="flex items-start gap-1.5 text-[10px]">
@@ -324,7 +324,7 @@ export function SessionCard({ session, milestones, defaultExpanded = false, exte
               <div className="h-px bg-border/20 mb-2 mx-1" />
               
               {session.evaluation && (
-                <EvaluationDetail evaluation={session.evaluation} />
+                <EvaluationDetail evaluation={session.evaluation} showPublic={showPublic} />
               )}
 
               <div className="space-y-0.5">

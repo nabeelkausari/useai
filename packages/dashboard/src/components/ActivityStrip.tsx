@@ -75,7 +75,7 @@ export function ActivityStrip({
                     minHeight: entry.minutes > 0 ? '4px' : '0px',
                     backgroundColor:
                       entry.minutes > 0
-                        ? `rgba(99, 102, 241, ${0.4 + (entry.minutes / maxMinutes) * 0.6})`
+                        ? `rgba(var(--accent-rgb), ${0.4 + (entry.minutes / maxMinutes) * 0.6})`
                         : 'var(--color-bg-surface-2)',
                   }}
                 >
@@ -141,7 +141,7 @@ export function ActivityStrip({
                   backgroundColor: isHighlighted
                     ? 'var(--color-accent-bright)'
                     : day.hours > 0
-                      ? `rgba(99, 102, 241, ${0.4 + (day.hours / maxHours) * 0.6})`
+                      ? `rgba(var(--accent-rgb), ${0.4 + (day.hours / maxHours) * 0.6})`
                       : 'var(--color-bg-surface-2)',
                 }}
                 onClick={() => onDayClick?.(day.date)}
