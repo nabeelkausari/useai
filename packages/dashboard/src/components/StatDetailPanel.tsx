@@ -2,7 +2,7 @@ import { useEffect } from 'react';
 import { X, Brain, Rocket, Bug, Sparkles } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import type { Milestone } from '../lib/api';
-import { CATEGORY_COLORS, TOOL_INITIALS, TOOL_COLORS } from '../lib/constants';
+import { CATEGORY_COLORS, TOOL_INITIALS, TOOL_COLORS, TOOL_ICONS, resolveClient } from '../lib/constants';
 
 export type StatCardType = 'features' | 'bugs' | 'complex' | null;
 
@@ -159,8 +159,12 @@ export function StatDetailPanel({ type, milestones, showPublic = false, onClose 
                         {items.map((m, i) => {
                           const catColor = CATEGORY_COLORS[m.category] ?? '#9c9588';
                           const badgeCls = BADGE_CLASSES[m.category] ?? 'bg-bg-surface-2 text-text-secondary border-border';
-                          const initials = TOOL_INITIALS[m.client] ?? m.client.slice(0, 2).toUpperCase();
-                          const toolColor = TOOL_COLORS[m.client] ?? '#91919a';
+                          const client = resolveClient(m.client);
+                          const initials = TOOL_INITIALS[client] ?? client.slice(0, 2).toUpperCase();
+                          const toolColor = TOOL_COLORS[client] ?? '#91919a';
+                          const isCursor = client === 'cursor';
+                          const iconColor = isCursor ? 'var(--text-primary)' : toolColor;
+                          const iconPath = TOOL_ICONS[client];
                           const displayTitle = showPublic ? m.title : (m.private_title || m.title);
                           const isComplex = m.complexity === 'complex';
 
@@ -208,7 +212,24 @@ export function StatDetailPanel({ type, milestones, showPublic = false, onClose 
                                     className="w-4 h-4 rounded flex items-center justify-center text-[7px] font-bold font-mono flex-shrink-0 ml-auto"
                                     style={{ backgroundColor: `${toolColor}15`, color: toolColor, border: `1px solid ${toolColor}20` }}
                                   >
-                                    {initials}
+                                    {iconPath ? (
+                                      <div
+                                        className="w-2.5 h-2.5"
+                                        style={{
+                                          backgroundColor: iconColor,
+                                          maskImage: `url(${iconPath})`,
+                                          maskSize: 'contain',
+                                          maskRepeat: 'no-repeat',
+                                          maskPosition: 'center',
+                                          WebkitMaskImage: `url(${iconPath})`,
+                                          WebkitMaskSize: 'contain',
+                                          WebkitMaskRepeat: 'no-repeat',
+                                          WebkitMaskPosition: 'center',
+                                        }}
+                                      />
+                                    ) : (
+                                      initials
+                                    )}
                                   </div>
                                 </div>
                               </div>
