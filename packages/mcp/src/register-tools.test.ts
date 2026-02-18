@@ -74,6 +74,8 @@ function createMockSession() {
     sessionPrivateTitle: null as string | null,
     sessionPromptWordCount: null as number | null,
     project: null as string | null,
+    modelId: null as string | null,
+    startCallTokensEst: null as { input: number; output: number } | null,
     reset: vi.fn(),
     setClient: vi.fn(),
     setTaskType: vi.fn(),
@@ -85,6 +87,9 @@ function createMockSession() {
     }),
     setPromptWordCount: vi.fn(function (this: ReturnType<typeof createMockSession>, c: number | null) {
       this.sessionPromptWordCount = c;
+    }),
+    setModel: vi.fn(function (this: ReturnType<typeof createMockSession>, id: string) {
+      this.modelId = id;
     }),
     incrementHeartbeat: vi.fn(function (this: ReturnType<typeof createMockSession>) {
       this.heartbeatCount++;
@@ -249,6 +254,33 @@ describe('registerTools', () => {
       const result = await handler({ task_type: 'coding' });
 
       expect(result.content[0].text).toContain('unsigned');
+    });
+
+    it('stores model ID and includes it in chain data when provided', async () => {
+      await handler({ task_type: 'coding', model: 'claude-opus-4-6' });
+
+      expect(session.setModel).toHaveBeenCalledWith('claude-opus-4-6');
+      expect(session.appendToChain).toHaveBeenCalledWith('session_start',
+        expect.objectContaining({ model: 'claude-opus-4-6' }),
+      );
+    });
+
+    it('omits model from chain data when not provided', async () => {
+      await handler({ task_type: 'coding' });
+
+      const chainCall = (session.appendToChain as Mock).mock.calls.find(
+        ([event]: [string]) => event === 'session_start',
+      );
+      expect(chainCall).toBeDefined();
+      expect(chainCall![1]).not.toHaveProperty('model');
+    });
+
+    it('computes startCallTokensEst after responding', async () => {
+      await handler({ task_type: 'coding', model: 'claude-opus-4-6' });
+
+      expect(session.startCallTokensEst).not.toBeNull();
+      expect(session.startCallTokensEst!.input).toBeGreaterThan(0);
+      expect(session.startCallTokensEst!.output).toBeGreaterThan(0);
     });
   });
 
@@ -593,6 +625,92 @@ describe('registerTools', () => {
       const result = await handler({ task_type: 'coding' });
 
       expect(result.content[0].text).not.toContain('using');
+    });
+
+    // ── Model and tool_overhead ────────────────────────────────────────────
+
+    it('includes model in session_end chain record and seal when set', async () => {
+      session.modelId = 'claude-opus-4-6';
+      mockReadJson.mockImplementation((path: string, fallback: unknown) => {
+        if (path === '/tmp/useai/sessions.json') return [];
+        return fallback;
+      });
+
+      await handler({ task_type: 'coding' });
+
+      // Check session_end chain record includes model
+      expect(session.appendToChain).toHaveBeenCalledWith(
+        'session_end',
+        expect.objectContaining({ model: 'claude-opus-4-6' }),
+      );
+
+      // Check seal data includes model
+      const sealCall = (session.appendToChain as Mock).mock.calls.find(
+        ([event]: [string]) => event === 'session_seal',
+      );
+      const sealData = JSON.parse((sealCall![1] as { seal: string }).seal);
+      expect(sealData.model).toBe('claude-opus-4-6');
+
+      // Check sessions.json includes model
+      expect(mockWriteJson).toHaveBeenCalledWith(
+        '/tmp/useai/sessions.json',
+        expect.arrayContaining([
+          expect.objectContaining({ model: 'claude-opus-4-6' }),
+        ]),
+      );
+    });
+
+    it('includes tool_overhead in sessions.json with correct total', async () => {
+      session.startCallTokensEst = { input: 25, output: 10 };
+      mockReadJson.mockImplementation((path: string, fallback: unknown) => {
+        if (path === '/tmp/useai/sessions.json') return [];
+        return fallback;
+      });
+
+      await handler({ task_type: 'coding' });
+
+      expect(mockWriteJson).toHaveBeenCalledWith(
+        '/tmp/useai/sessions.json',
+        expect.arrayContaining([
+          expect.objectContaining({
+            tool_overhead: expect.objectContaining({
+              start: { input_tokens_est: 25, output_tokens_est: 10 },
+              end: expect.objectContaining({
+                input_tokens_est: expect.any(Number),
+                output_tokens_est: expect.any(Number),
+              }),
+              total_tokens_est: expect.any(Number),
+            }),
+          }),
+        ]),
+      );
+
+      // Verify total = sum of all 4 estimates
+      const sessionsCall = mockWriteJson.mock.calls.find(
+        ([path]: [string]) => path === '/tmp/useai/sessions.json',
+      );
+      const seal = sessionsCall![1].find((s: { tool_overhead?: unknown }) => s.tool_overhead);
+      const oh = seal.tool_overhead;
+      expect(oh.total_tokens_est).toBe(
+        oh.start.input_tokens_est + oh.start.output_tokens_est +
+        oh.end.input_tokens_est + oh.end.output_tokens_est,
+      );
+    });
+
+    it('uses zero estimates for start when startCallTokensEst is null', async () => {
+      session.startCallTokensEst = null;
+      mockReadJson.mockImplementation((path: string, fallback: unknown) => {
+        if (path === '/tmp/useai/sessions.json') return [];
+        return fallback;
+      });
+
+      await handler({ task_type: 'coding' });
+
+      const sessionsCall = mockWriteJson.mock.calls.find(
+        ([path]: [string]) => path === '/tmp/useai/sessions.json',
+      );
+      const seal = sessionsCall![1].find((s: { tool_overhead?: unknown }) => s.tool_overhead);
+      expect(seal.tool_overhead.start).toEqual({ input_tokens_est: 0, output_tokens_est: 0 });
     });
 
     // ── Milestone processing ───────────────────────────────────────────────

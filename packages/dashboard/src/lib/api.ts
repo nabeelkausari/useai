@@ -45,6 +45,12 @@ export interface SessionEvaluation {
   tools_leveraged: number;
 }
 
+export interface ToolOverhead {
+  start: { input_tokens_est: number; output_tokens_est: number };
+  end: { input_tokens_est: number; output_tokens_est: number };
+  total_tokens_est: number;
+}
+
 export interface SessionSeal {
   session_id: string;
   conversation_id?: string;
@@ -57,7 +63,9 @@ export interface SessionSeal {
   title?: string;
   private_title?: string;
   prompt_word_count?: number;
+  model?: string;
   evaluation?: SessionEvaluation;
+  tool_overhead?: ToolOverhead;
   started_at: string;
   ended_at: string;
   duration_seconds: number;

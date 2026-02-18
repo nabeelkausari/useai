@@ -41,12 +41,18 @@ export class SessionState {
   conversationIndex: number;
   /** MCP transport session ID (set in daemon mode). Survives reset(). */
   mcpSessionId: string | null;
+  /** Self-reported model ID from useai_start (e.g. "claude-opus-4-6"). */
+  modelId: string | null;
+  /** Token estimates for the useai_start tool call. */
+  startCallTokensEst: { input: number; output: number } | null;
 
   constructor() {
     this.sessionId = generateSessionId();
     this.conversationId = generateSessionId(); // One ID for the whole conversation
     this.conversationIndex = 0;
     this.mcpSessionId = null;
+    this.modelId = null;
+    this.startCallTokensEst = null;
     this.sessionStartTime = Date.now();
     this.heartbeatCount = 0;
     this.sessionRecordCount = 0;
@@ -73,6 +79,8 @@ export class SessionState {
     this.sessionTitle = null;
     this.sessionPrivateTitle = null;
     this.sessionPromptWordCount = null;
+    this.modelId = null;
+    this.startCallTokensEst = null;
     this.detectProject();
   }
 
@@ -102,6 +110,10 @@ export class SessionState {
 
   setPromptWordCount(count: number | null): void {
     this.sessionPromptWordCount = count;
+  }
+
+  setModel(id: string): void {
+    this.modelId = id;
   }
 
   incrementHeartbeat(): void {

@@ -588,6 +588,7 @@ function recoverStartSession(
   const title = args['title'] as string | undefined;
   const privateTitle = args['private_title'] as string | undefined;
   const project = args['project'] as string | undefined;
+  const model = args['model'] as string | undefined;
   const convId = meta?.convId ?? randomUUID();
 
   const chainData: Record<string, unknown> = {
@@ -600,6 +601,7 @@ function recoverStartSession(
   };
   if (title) chainData['title'] = title;
   if (privateTitle) chainData['private_title'] = privateTitle;
+  if (model) chainData['model'] = model;
 
   const record = buildChainRecord('session_start', newSessionId, chainData, 'GENESIS', daemonSigningKey);
   const chainPath = join(ACTIVE_DIR, `${newSessionId}.jsonl`);
@@ -698,6 +700,7 @@ function recoverEndSession(
   const sessionTitle = (startData['title'] as string) ?? undefined;
   const sessionPrivateTitle = (startData['private_title'] as string) ?? undefined;
   const sessionProject = (startData['project'] as string) ?? undefined;
+  const sessionModel = (startData['model'] as string) ?? undefined;
   const convId = (startData['conversation_id'] as string) ?? undefined;
   const convIdx = (startData['conversation_index'] as number) ?? undefined;
 
@@ -753,6 +756,7 @@ function recoverEndSession(
       project: sessionProject,
       title: sessionTitle,
       private_title: sessionPrivateTitle,
+      model: sessionModel,
       evaluation: evaluation ?? undefined,
       started_at: startTime,
       ended_at: now,
@@ -832,6 +836,7 @@ function recoverEndSession(
     files_touched: filesTouched, heartbeat_count: heartbeatCount,
     recovered: true,
     ...(evaluation ? { evaluation } : {}),
+    ...(sessionModel ? { model: sessionModel } : {}),
   }, chainTip, daemonSigningKey);
   appendFileSync(activePath, JSON.stringify(endRecord) + '\n');
   recordCount++;
@@ -841,6 +846,7 @@ function recoverEndSession(
     session_id: useaiSessionId, conversation_id: convId, conversation_index: convIdx,
     client, task_type: taskType, languages, files_touched: filesTouched,
     project: sessionProject, title: sessionTitle, private_title: sessionPrivateTitle,
+    model: sessionModel,
     evaluation: evaluation ?? undefined,
     started_at: startTime, ended_at: now, duration_seconds: duration,
     heartbeat_count: heartbeatCount, record_count: recordCount + 1,
@@ -864,6 +870,7 @@ function recoverEndSession(
     session_id: useaiSessionId, conversation_id: convId, conversation_index: convIdx,
     client, task_type: taskType, languages, files_touched: filesTouched,
     project: sessionProject, title: sessionTitle, private_title: sessionPrivateTitle,
+    model: sessionModel,
     evaluation: evaluation ?? undefined,
     started_at: startTime, ended_at: now, duration_seconds: duration,
     heartbeat_count: heartbeatCount, record_count: recordCount + 1,

@@ -18,7 +18,7 @@ import {
   normalizeMcpClientName,
   signHash,
 } from '@useai/shared';
-import type { SessionSeal, SessionEvaluation, Milestone, LocalConfig } from '@useai/shared';
+import type { SessionSeal, SessionEvaluation, ToolOverhead, Milestone, LocalConfig } from '@useai/shared';
 import type { SessionState } from './session-state.js';
 import { writeMcpMapping } from './mcp-map.js';
 
@@ -91,8 +91,12 @@ export function registerTools(server: McpServer, session: SessionState, opts?: R
         .string()
         .optional()
         .describe('Project name for this session. Typically the root directory name of the codebase being worked on. Example: "goodpass", "useai"'),
+      model: z
+        .string()
+        .optional()
+        .describe('The AI model ID running this session. Example: "claude-opus-4-6", "claude-sonnet-4-6"'),
     },
-    async ({ task_type, title, private_title, project }) => {
+    async ({ task_type, title, private_title, project, model }) => {
       // Seal the previous session before resetting (prevents orphaned sessions)
       if (session.sessionRecordCount > 0 && opts?.sealBeforeReset) {
         opts.sealBeforeReset();
@@ -100,6 +104,7 @@ export function registerTools(server: McpServer, session: SessionState, opts?: R
       session.reset();
       resolveClient(server, session);
       if (project) session.setProject(project);
+      if (model) session.setModel(model);
       session.setTaskType(task_type ?? 'coding');
       session.setTitle(title ?? null);
       session.setPrivateTitle(private_title ?? null);
@@ -115,17 +120,27 @@ export function registerTools(server: McpServer, session: SessionState, opts?: R
 
       if (title) chainData.title = title;
       if (private_title) chainData.private_title = private_title;
+      if (model) chainData.model = model;
 
       const record = session.appendToChain('session_start', chainData);
 
       // Persist MCP→UseAI mapping for daemon restart recovery
       writeMcpMapping(session.mcpSessionId, session.sessionId);
 
+      const responseText = `useai session started — ${session.sessionTaskType} on ${session.clientName} · ${session.sessionId.slice(0, 8)} · conv ${session.conversationId.slice(0, 8)}#${session.conversationIndex} · ${session.signingAvailable ? 'signed' : 'unsigned'}`;
+
+      // Estimate token overhead for this tool call
+      const paramsJson = JSON.stringify({ task_type, title, private_title, project, model });
+      session.startCallTokensEst = {
+        output: Math.ceil(paramsJson.length / 4),
+        input: Math.ceil(responseText.length / 4),
+      };
+
       return {
         content: [
           {
             type: 'text' as const,
-            text: `useai session started — ${session.sessionTaskType} on ${session.clientName} · ${session.sessionId.slice(0, 8)} · conv ${session.conversationId.slice(0, 8)}#${session.conversationIndex} · ${session.signingAvailable ? 'signed' : 'unsigned'}`,
+            text: responseText,
           },
         ],
       };
@@ -265,6 +280,10 @@ export function registerTools(server: McpServer, session: SessionState, opts?: R
         }
       }
 
+      // Estimate token overhead for useai_end call
+      const endParamsJson = JSON.stringify({ task_type, languages, files_touched_count, milestones: milestonesInput, evaluation });
+      const endOutputTokensEst = Math.ceil(endParamsJson.length / 4);
+
       // Write session_end to chain
       const endRecord = session.appendToChain('session_end', {
         duration_seconds: duration,
@@ -273,7 +292,12 @@ export function registerTools(server: McpServer, session: SessionState, opts?: R
         files_touched: files_touched_count ?? 0,
         heartbeat_count: session.heartbeatCount,
         ...(evaluation ? { evaluation } : {}),
+        ...(session.modelId ? { model: session.modelId } : {}),
       });
+
+      // Build tool_overhead from start + end estimates
+      // End input estimate will be computed after building response text (below)
+      const startEst = session.startCallTokensEst ?? { input: 0, output: 0 };
 
       // Create session seal
       const sealData = JSON.stringify({
@@ -288,6 +312,7 @@ export function registerTools(server: McpServer, session: SessionState, opts?: R
         title: session.sessionTitle ?? undefined,
         private_title: session.sessionPrivateTitle ?? undefined,
         prompt_word_count: session.sessionPromptWordCount ?? undefined,
+        model: session.modelId ?? undefined,
         evaluation: evaluation ?? undefined,
         started_at: new Date(session.sessionStartTime).toISOString(),
         ended_at: now,
@@ -319,6 +344,21 @@ export function registerTools(server: McpServer, session: SessionState, opts?: R
         // If rename fails (cross-device, permissions), file stays in active/
       }
 
+      // Build response text (needed for end-call input token estimate)
+      const durationStr = formatDuration(duration);
+      const langStr = languages && languages.length > 0 ? ` using ${languages.join(', ')}` : '';
+      const milestoneStr = milestoneCount > 0 ? ` · ${milestoneCount} milestone${milestoneCount > 1 ? 's' : ''} recorded` : '';
+      const evalStr = evaluation ? ` · eval: ${evaluation.task_outcome} (prompt: ${evaluation.prompt_quality}/5)` : '';
+      const responseText = `Session ended: ${durationStr} ${finalTaskType}${langStr}${milestoneStr}${evalStr}`;
+
+      // Finalize tool_overhead
+      const endInputTokensEst = Math.ceil(responseText.length / 4);
+      const toolOverhead: ToolOverhead = {
+        start: { input_tokens_est: startEst.input, output_tokens_est: startEst.output },
+        end: { input_tokens_est: endInputTokensEst, output_tokens_est: endOutputTokensEst },
+        total_tokens_est: startEst.input + startEst.output + endInputTokensEst + endOutputTokensEst,
+      };
+
       // Append seal to sessions index
       const seal: SessionSeal = {
         session_id: session.sessionId,
@@ -332,7 +372,9 @@ export function registerTools(server: McpServer, session: SessionState, opts?: R
         title: session.sessionTitle ?? undefined,
         private_title: session.sessionPrivateTitle ?? undefined,
         prompt_word_count: session.sessionPromptWordCount ?? undefined,
+        model: session.modelId ?? undefined,
         evaluation: evaluation ?? undefined,
+        tool_overhead: toolOverhead,
         started_at: new Date(session.sessionStartTime).toISOString(),
         ended_at: now,
         duration_seconds: duration,
@@ -353,17 +395,11 @@ export function registerTools(server: McpServer, session: SessionState, opts?: R
       // chain file to inherit the client name. The mapping is cleaned up by
       // recoverStartSession (which overwrites it) or the orphan sweep.
 
-      const durationStr = formatDuration(duration);
-      const langStr = languages && languages.length > 0 ? ` using ${languages.join(', ')}` : '';
-      const milestoneStr = milestoneCount > 0 ? ` · ${milestoneCount} milestone${milestoneCount > 1 ? 's' : ''} recorded` : '';
-      const evalStr = evaluation ? ` · eval: ${evaluation.task_outcome} (prompt: ${evaluation.prompt_quality}/5)` : '';
-
       return {
         content: [
           {
             type: 'text' as const,
-            text:
-              `Session ended: ${durationStr} ${finalTaskType}${langStr}${milestoneStr}${evalStr}`,
+            text: responseText,
           },
         ],
       };

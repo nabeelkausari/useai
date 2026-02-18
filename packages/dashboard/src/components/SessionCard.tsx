@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ChevronDown, Clock, Lock, Zap, Shield, Eye, EyeOff, Flag, MessageSquare, FileText, Target, Compass, RefreshCw, Wrench, FolderKanban } from 'lucide-react';
+import { ChevronDown, Clock, Lock, Zap, Shield, Eye, EyeOff, Flag, MessageSquare, FileText, Target, Compass, RefreshCw, Wrench, FolderKanban, Cpu, Activity } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import type { SessionSeal, Milestone, SessionEvaluation } from '../lib/api';
 import { TOOL_COLORS, TOOL_INITIALS, TOOL_ICONS, CATEGORY_COLORS, TOOL_DISPLAY_NAMES, resolveClient } from '../lib/constants';
@@ -147,6 +147,7 @@ export function SessionCard({ session, milestones, defaultExpanded = false, exte
   const initials = TOOL_INITIALS[client] ?? client.slice(0, 2).toUpperCase();
   const iconPath = TOOL_ICONS[client];
   const hasMilestones = milestones.length > 0;
+  const hasDetails = hasMilestones || !!session.evaluation || !!session.model || !!session.tool_overhead;
 
   // Determine titles
   const UNTITLED_PROJECTS = ['untitled', 'mcp', 'unknown', 'default', 'none', 'null', 'undefined'];
@@ -172,8 +173,8 @@ export function SessionCard({ session, milestones, defaultExpanded = false, exte
       <div className="flex items-center">
         <button
           className="flex-1 flex items-center gap-3 px-3 py-2 text-left min-w-0"
-          onClick={() => hasMilestones && setExpanded(!expanded)}
-          style={{ cursor: hasMilestones ? 'pointer' : 'default' }}
+          onClick={() => hasDetails && setExpanded(!expanded)}
+          style={{ cursor: hasDetails ? 'pointer' : 'default' }}
         >
           {/* Client avatar — hidden when nested inside a conversation group */}
           {!hideClientAvatar && (
@@ -293,7 +294,7 @@ export function SessionCard({ session, milestones, defaultExpanded = false, exte
             </button>
           )}
 
-          {hasMilestones && (
+          {hasDetails && (
             <button
               onClick={() => setExpanded(!expanded)}
               className={`p-1.5 rounded-lg transition-all ${
@@ -307,8 +308,8 @@ export function SessionCard({ session, milestones, defaultExpanded = false, exte
       </div>
 
       <AnimatePresence>
-        {expanded && hasMilestones && (
-          <motion.div 
+        {expanded && hasDetails && (
+          <motion.div
             initial={{ height: 0, opacity: 0 }}
             animate={{ height: 'auto', opacity: 1 }}
             exit={{ height: 0, opacity: 0 }}
@@ -317,12 +318,32 @@ export function SessionCard({ session, milestones, defaultExpanded = false, exte
           >
             <div className="px-3 pb-3 pt-1 space-y-1">
               <div className="h-px bg-border/20 mb-2 mx-1" />
-              
+
+              {/* Model & tool overhead metadata */}
+              {(session.model || session.tool_overhead) && (
+                <div className="flex items-center gap-4 px-2 py-1.5 bg-bg-surface-2/30 rounded-md mb-2">
+                  {session.model && (
+                    <div className="flex items-center gap-1.5 text-[10px]">
+                      <Cpu className="w-3 h-3 text-text-muted/50 flex-shrink-0" />
+                      <span className="text-text-muted">Model</span>
+                      <span className="text-text-secondary font-mono font-bold ml-0.5">{session.model}</span>
+                    </div>
+                  )}
+                  {session.tool_overhead && (
+                    <div className="flex items-center gap-1.5 text-[10px]">
+                      <Activity className="w-3 h-3 text-text-muted/50 flex-shrink-0" />
+                      <span className="text-text-muted">Tracking overhead</span>
+                      <span className="text-text-secondary font-mono font-bold ml-0.5">~{session.tool_overhead.total_tokens_est} tokens</span>
+                    </div>
+                  )}
+                </div>
+              )}
+
               {session.evaluation && (
                 <EvaluationDetail evaluation={session.evaluation} showPublic={showPublic} />
               )}
 
-              <div className="space-y-0.5">
+              {milestones.length > 0 && <div className="space-y-0.5">
                 {milestones.map((m) => {
                   const hasPrivate = !!m.private_title;
                   const displayTitle = (showPublic ? m.title : (m.private_title || m.title));
@@ -358,7 +379,7 @@ export function SessionCard({ session, milestones, defaultExpanded = false, exte
                     </div>
                   );
                 })}
-              </div>
+              </div>}
             </div>
           </motion.div>
         )}
