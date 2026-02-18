@@ -144,6 +144,11 @@ export function SessionCard({ session, milestones, defaultExpanded = false, exte
   const setShowPublic = setInternalShowPublic;
   const client = resolveClient(session.client);
   const color = TOOL_COLORS[client] ?? '#91919a';
+  const isCursor = client === 'cursor';
+  const iconColor = isCursor ? 'var(--text-primary)' : color;
+  const avatarStyle = isCursor
+    ? { backgroundColor: 'var(--bg-surface-2)', color: 'var(--text-primary)', border: '1px solid var(--border)' }
+    : { backgroundColor: `${color}15`, color, border: `1px solid ${color}30` };
   const initials = TOOL_INITIALS[client] ?? client.slice(0, 2).toUpperCase();
   const iconPath = TOOL_ICONS[client];
   const hasMilestones = milestones.length > 0;
@@ -180,14 +185,14 @@ export function SessionCard({ session, milestones, defaultExpanded = false, exte
           {!hideClientAvatar && (
             <div
               className="w-8 h-8 rounded-lg flex items-center justify-center text-[11px] font-black font-mono flex-shrink-0 shadow-sm"
-              style={{ backgroundColor: `${color}15`, color, border: `1px solid ${color}30` }}
+              style={avatarStyle}
               title={TOOL_DISPLAY_NAMES[client] ?? client}
             >
               {iconPath ? (
                 <div
                   className="w-4 h-4"
                   style={{
-                    backgroundColor: color,
+                    backgroundColor: iconColor,
                     maskImage: `url(${iconPath})`,
                     maskSize: 'contain',
                     maskRepeat: 'no-repeat',
