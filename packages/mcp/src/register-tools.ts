@@ -20,7 +20,7 @@ import {
 } from '@useai/shared';
 import type { SessionSeal, SessionEvaluation, Milestone, LocalConfig } from '@useai/shared';
 import type { SessionState } from './session-state.js';
-import { writeMcpMapping, removeMcpMapping } from './mcp-map.js';
+import { writeMcpMapping } from './mcp-map.js';
 
 // ── Helpers ────────────────────────────────────────────────────────────────────
 
@@ -348,8 +348,10 @@ export function registerTools(server: McpServer, session: SessionState, opts?: R
       sessions.push(seal);
       writeJson(SESSIONS_FILE, sessions);
 
-      // Clean up MCP→UseAI mapping (no longer needed for recovery)
-      removeMcpMapping(session.mcpSessionId);
+      // Keep MCP→UseAI mapping intentionally: if the daemon restarts and the
+      // MCP client reuses its stale session ID, recovery can read the sealed
+      // chain file to inherit the client name. The mapping is cleaned up by
+      // recoverStartSession (which overwrites it) or the orphan sweep.
 
       const durationStr = formatDuration(duration);
       const langStr = languages && languages.length > 0 ? ` using ${languages.join(', ')}` : '';

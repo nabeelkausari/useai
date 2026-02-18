@@ -33,7 +33,7 @@ import {
 import type { SessionSeal, SessionEvaluation, ChainRecord, Keystore, Milestone, LocalConfig } from '@useai/shared';
 import { SessionState } from './session-state.js';
 import { registerTools } from './register-tools.js';
-import { readMcpMap, writeMcpMapping, removeMcpMapping, removeMcpMappingByUseaiId } from './mcp-map.js';
+import { readMcpMap, writeMcpMapping } from './mcp-map.js';
 import { getDashboardHtml } from './dashboard/html.js';
 import {
   handleLocalStats,
@@ -160,8 +160,8 @@ function sealOrphanFile(sessionId: string): void {
     // Move to sealed/
     try { renameSync(filePath, join(SEALED_DIR, `${sessionId}.jsonl`)); } catch { /* ignore */ }
 
-    // Clean up any stale MCP mapping entries for this session
-    removeMcpMappingByUseaiId(sessionId);
+    // Keep MCP mapping — sealed chain file is still readable by recoverStartSession
+    // for client name inheritance. Mapping is overwritten on next recoverStartSession.
 
     // Upsert seal into sessions index (replace if existing entry is less rich)
     const convId = (startData['conversation_id'] as string) ?? undefined;
@@ -499,6 +499,22 @@ type JsonRpcBody = {
   id?: unknown;
 };
 
+/**
+ * Detect client from HTTP request headers as a fallback when no MCP mapping exists.
+ * Claude Code sends a User-Agent like "claude-code/1.x.x" or similar.
+ */
+function detectClientFromHeaders(req: IncomingMessage): string {
+  const ua = (req.headers['user-agent'] ?? '').toLowerCase();
+  if (ua.includes('claude-code') || ua.includes('claudecode')) return 'claude-code';
+  if (ua.includes('cursor')) return 'cursor';
+  if (ua.includes('windsurf') || ua.includes('codeium')) return 'windsurf';
+  if (ua.includes('vscode') || ua.includes('visual studio code')) return 'vscode';
+  if (ua.includes('codex')) return 'codex';
+  if (ua.includes('gemini')) return 'gemini-cli';
+  if (ua.includes('zed')) return 'zed';
+  return 'unknown';
+}
+
 function sendJsonRpcResult(res: ServerResponse, rpcId: unknown, text: string): void {
   res.writeHead(200, { 'Content-Type': 'application/json' });
   res.end(JSON.stringify({
@@ -548,24 +564,23 @@ function recoverStartSession(
   args: Record<string, unknown>,
   rpcId: unknown,
   res: ServerResponse,
+  req: IncomingMessage,
 ): boolean {
   // Seal previous session if it's still in active/
   const map = readMcpMap();
   const prevSessionId = map[staleMcpSessionId];
 
-  // No mapping means the previous session ended cleanly (mapping was removed).
-  // Return false → 404, so the MCP client reconnects with a fresh session
-  // and proper initialize handshake (which includes clientInfo for detection).
-  if (!prevSessionId) return false;
-
-  const prevActivePath = join(ACTIVE_DIR, `${prevSessionId}.jsonl`);
-  if (existsSync(prevActivePath)) {
-    sealOrphanFile(prevSessionId);
+  const prevActivePath = prevSessionId ? join(ACTIVE_DIR, `${prevSessionId}.jsonl`) : null;
+  if (prevActivePath && existsSync(prevActivePath)) {
+    sealOrphanFile(prevSessionId!);
   }
 
-  // Get client name from previous session's chain data
-  const meta = readChainMetadata(prevSessionId);
-  const client = meta?.client ?? 'unknown';
+  // Get client name: prefer chain data from previous session, fall back to HTTP headers
+  const meta = prevSessionId ? readChainMetadata(prevSessionId) : null;
+  const chainClient = meta?.client;
+  const client = (chainClient && chainClient !== 'unknown')
+    ? chainClient
+    : detectClientFromHeaders(req);
 
   // Create new UseAI session
   const newSessionId = randomUUID();
@@ -749,7 +764,7 @@ function recoverEndSession(
       seal_signature: '',
     };
     upsertSessionSeal(richSeal);
-    removeMcpMapping(staleMcpSessionId);
+    // Keep MCP mapping — recoverStartSession will overwrite it on next session
 
     const durationStr = formatDuration(duration);
     sendJsonRpcResult(res, rpcId,
@@ -766,7 +781,6 @@ function recoverEndSession(
 
   // Already has session_end — nothing more to do
   if (lastRecord.type === 'session_end' || lastRecord.type === 'session_seal') {
-    removeMcpMapping(staleMcpSessionId);
     sendJsonRpcResult(res, rpcId, 'Session already ended.');
     return true;
   }
@@ -857,7 +871,7 @@ function recoverEndSession(
     seal_signature: sealSignature,
   });
 
-  removeMcpMapping(staleMcpSessionId);
+  // Keep MCP mapping — recoverStartSession will overwrite it on next session
 
   const durationStr = formatDuration(duration);
   sendJsonRpcResult(res, rpcId,
@@ -878,6 +892,7 @@ function tryRecoverStaleSession(
   staleMcpSessionId: string,
   body: unknown,
   res: ServerResponse,
+  req: IncomingMessage,
 ): boolean {
   try {
     const rpc = body as JsonRpcBody;
@@ -889,7 +904,7 @@ function tryRecoverStaleSession(
 
     switch (toolName) {
       case 'useai_start':
-        return recoverStartSession(staleMcpSessionId, args, rpcId, res);
+        return recoverStartSession(staleMcpSessionId, args, rpcId, res, req);
       case 'useai_heartbeat':
         return recoverHeartbeat(staleMcpSessionId, rpcId, res);
       case 'useai_end':
@@ -1093,7 +1108,7 @@ export async function startDaemon(port?: number): Promise<void> {
           await sessions.get(sid)!.transport.handleRequest(req, res, body);
         } else if (sid && !sessions.has(sid)) {
           // Stale/unknown session ID — attempt recovery for any useai tool, else 404
-          if (!tryRecoverStaleSession(sid, body, res)) {
+          if (!tryRecoverStaleSession(sid, body, res, req)) {
             res.writeHead(404, { 'Content-Type': 'application/json' });
             res.end(JSON.stringify({
               jsonrpc: '2.0',
