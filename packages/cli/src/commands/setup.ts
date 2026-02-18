@@ -31,11 +31,11 @@ function showManualHints(installedTools: AiTool[]): void {
   for (const { name, hint } of hints) {
     console.log(`  ${chalk.bold(name)}: ${hint}`);
   }
-  console.log(chalk.dim('\n  ┌─────────────────────────────────────────────────────────────────────┐'));
+  console.log();
   for (const line of USEAI_INSTRUCTIONS_TEXT.split('\n')) {
-    console.log(chalk.dim('  │ ') + line);
+    console.log(`  ${line}`);
   }
-  console.log(chalk.dim('  └─────────────────────────────────────────────────────────────────────┘\n'));
+  console.log();
 }
 
 function showStatus(tools: AiTool[]): void {
@@ -309,32 +309,41 @@ async function fullRemoveFlow(tools: AiTool[], autoYes: boolean, explicit: boole
     }
   }
 
-  // 2. Remove Claude Code hooks
-  try {
-    removeClaudeCodeHooks();
-    console.log(success('✓ Claude Code hooks removed'));
-  } catch { /* ignore */ }
+  // Check if any tools remain configured after removal
+  const anyRemaining = AI_TOOLS.some((t) => {
+    try { return t.isConfigured(); } catch { return false; }
+  });
 
-  // 3. Stop daemon
-  console.log();
-  try {
-    await killDaemon();
-    console.log(success('✓ Daemon stopped'));
-  } catch {
-    console.log(info('Daemon was not running'));
-  }
-
-  // 4. Remove autostart
-  if (isAutostartInstalled()) {
+  if (!anyRemaining) {
+    // 2. Remove Claude Code hooks
     try {
-      removeAutostart();
-      console.log(success('✓ Auto-start service removed'));
-    } catch {
-      console.log(error('✗ Failed to remove auto-start service'));
-    }
-  }
+      removeClaudeCodeHooks();
+      console.log(success('✓ Claude Code hooks removed'));
+    } catch { /* ignore */ }
 
-  console.log(info('\nDone! UseAI fully removed.\n'));
+    // 3. Stop daemon
+    console.log();
+    try {
+      await killDaemon();
+      console.log(success('✓ Daemon stopped'));
+    } catch {
+      console.log(info('Daemon was not running'));
+    }
+
+    // 4. Remove autostart
+    if (isAutostartInstalled()) {
+      try {
+        removeAutostart();
+        console.log(success('✓ Auto-start service removed'));
+      } catch {
+        console.log(error('✗ Failed to remove auto-start service'));
+      }
+    }
+
+    console.log(info('\nDone! UseAI fully removed.\n'));
+  } else {
+    console.log(info('\nDone! Other tools still configured — daemon and hooks kept running.\n'));
+  }
 }
 
 export const mcpCommand = new Command('mcp')

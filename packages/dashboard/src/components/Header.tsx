@@ -80,46 +80,48 @@ interface HeaderProps {
 
 export function Header({ health, updateInfo, timeContextLabel, activeTab, onTabChange, onSearchOpen }: HeaderProps) {
   return (
-    <div className="sticky top-0 z-50 relative flex items-center justify-between mb-4 py-3 -mx-6 px-6 bg-bg-base/80 backdrop-blur-md border-b border-transparent" style={{ borderImage: 'linear-gradient(to right, transparent, var(--border), transparent) 1' }}>
-      <div className="flex items-center gap-3">
-        <UseAILogo className="h-6" />
-      </div>
-      <div className="absolute left-1/2 -translate-x-1/2">
-        <TabBar activeTab={activeTab} onTabChange={onTabChange} />
-      </div>
+    <header className="sticky top-0 z-50 bg-bg-base/80 backdrop-blur-md border-b border-border mb-4">
+      <div className="max-w-[1000px] mx-auto px-6 py-3 flex items-center justify-between relative">
+        <div className="flex items-center gap-3">
+          <UseAILogo className="h-6" />
+        </div>
+        <div className="absolute left-1/2 -translate-x-1/2">
+          <TabBar activeTab={activeTab} onTabChange={onTabChange} />
+        </div>
 
-      <div className="flex items-center gap-4">
-        {onSearchOpen && (
-          <button
-            onClick={onSearchOpen}
-            className="flex items-center gap-2 px-2.5 py-1.5 rounded-md border border-border/50 bg-bg-surface-1 text-text-muted hover:text-text-primary hover:border-text-muted/50 transition-colors text-xs"
-          >
-            <Search className="w-3 h-3" />
-            <span className="hidden sm:inline">Search</span>
-            <kbd className="hidden sm:inline-flex items-center px-1 py-0.5 rounded border border-border bg-bg-base text-[9px] font-mono leading-none">
-              ⌘K
-            </kbd>
-          </button>
-        )}
-        {updateInfo?.update_available && (
-          <UpdateBanner updateInfo={updateInfo} />
-        )}
-        {health && health.active_sessions > 0 && (
-          <div className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-success/10 border border-success/20">
-            <div className="relative">
-              <div className="w-2 h-2 rounded-full bg-success animate-ping absolute inset-0" />
-              <div className="w-2 h-2 rounded-full bg-success relative" />
+        <div className="flex items-center gap-4">
+          {onSearchOpen && (
+            <button
+              onClick={onSearchOpen}
+              className="flex items-center gap-2 px-2.5 py-1.5 rounded-md border border-border/50 bg-bg-surface-1 text-text-muted hover:text-text-primary hover:border-text-muted/50 transition-colors text-xs"
+            >
+              <Search className="w-3 h-3" />
+              <span className="hidden sm:inline">Search</span>
+              <kbd className="hidden sm:inline-flex items-center px-1 py-0.5 rounded border border-border bg-bg-base text-[9px] font-mono leading-none">
+                ⌘K
+              </kbd>
+            </button>
+          )}
+          {updateInfo?.update_available && (
+            <UpdateBanner updateInfo={updateInfo} />
+          )}
+          {health && health.active_sessions > 0 && (
+            <div className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-success/10 border border-success/20">
+              <div className="relative">
+                <div className="w-2 h-2 rounded-full bg-success animate-ping absolute inset-0" />
+                <div className="w-2 h-2 rounded-full bg-success relative" />
+              </div>
+              <span className="text-xs font-medium text-success">
+                {health.active_sessions} active session{health.active_sessions !== 1 ? 's' : ''}
+              </span>
             </div>
-            <span className="text-xs font-medium text-success">
-              {health.active_sessions} active session{health.active_sessions !== 1 ? 's' : ''}
-            </span>
+          )}
+          <div className="flex items-center gap-2 text-xs text-text-muted font-mono bg-bg-surface-1 px-3 py-1.5 rounded-md border border-border">
+            <Activity className="w-3 h-3" />
+            {timeContextLabel}
           </div>
-        )}
-        <div className="flex items-center gap-2 text-xs text-text-muted font-mono bg-bg-surface-1 px-3 py-1.5 rounded-md border border-border">
-          <Activity className="w-3 h-3" />
-          {timeContextLabel}
         </div>
       </div>
-    </div>
+    </header>
   );
 }

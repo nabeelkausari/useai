@@ -29,9 +29,30 @@ const shared = createSetupRunner({
   instructionsText: USEAI_INSTRUCTIONS_TEXT,
 });
 
+// ── Manual Hints (for tools that need manual instruction placement) ───────
+
+function showManualHints(installedTools: AiTool[]): void {
+  const hints = installedTools
+    .map((t) => ({ name: t.name, hint: t.getManualHint() }))
+    .filter((h): h is { name: string; hint: string } => h.hint !== null);
+
+  if (hints.length === 0) return;
+
+  console.log(chalk.yellow(`\n  ⚠ Manual setup needed for ${hints.length} tool${hints.length === 1 ? '' : 's'}:\n`));
+  for (const { name, hint } of hints) {
+    console.log(`  ${chalk.bold(name)}: ${hint}`);
+  }
+  console.log();
+  for (const line of USEAI_INSTRUCTIONS_TEXT.split('\n')) {
+    console.log(`  ${line}`);
+  }
+  console.log();
+}
+
 // ── Daemon-first install (default) ──────────────────────────────────────────
 
-async function daemonInstallFlow(tools: AiTool[], explicit: boolean): Promise<void> {
+async function daemonInstallFlow(tools: AiTool[], autoYes: boolean, explicit: boolean): Promise<void> {
+  // 1. Ensure daemon is running
   console.log(chalk.dim('  Ensuring UseAI daemon is running...'));
   const daemonOk = await ensureDaemon();
 
@@ -45,6 +66,7 @@ async function daemonInstallFlow(tools: AiTool[], explicit: boolean): Promise<vo
     console.log(chalk.dim(`  (Run with --foreground to debug: npx @devness/useai@latest daemon --port ${DAEMON_PORT})`));
   }
 
+  // 2. Install auto-start (only if daemon is working)
   if (useDaemon) {
     const platform = detectPlatform();
     if (platform !== 'unsupported') {
@@ -57,33 +79,116 @@ async function daemonInstallFlow(tools: AiTool[], explicit: boolean): Promise<vo
     }
   }
 
-  const targetTools = explicit ? tools : tools.filter((t) => t.detect());
-
-  if (targetTools.length === 0) {
-    console.log(chalk.red('\n  No AI tools detected on this machine.'));
+  // 3. When tools are explicitly named, configure them directly
+  if (explicit) {
+    console.log();
+    let configuredCount = 0;
+    for (const tool of tools) {
+      try {
+        configureToolDaemon(tool, useDaemon);
+        configuredCount++;
+      } catch (e) {
+        console.log(chalk.red(`  \u2717 ${tool.name.padEnd(18)} \u2014 ${(e as Error).message}`));
+      }
+    }
+    installHooksAndFinish(tools, configuredCount, useDaemon);
     return;
   }
 
-  let configuredCount = 0;
+  // 4. Scan for AI tools
+  console.log(chalk.dim('\n  Scanning for AI tools...\n'));
+
+  const detected = tools.filter((t) => t.detect());
+  if (detected.length === 0) {
+    console.log(chalk.red('  No AI tools detected on this machine.'));
+    return;
+  }
+
+  const alreadyConfigured = detected.filter((t) => t.isConfigured());
+  const unconfigured = detected.filter((t) => !t.isConfigured());
+
+  console.log(`  Found ${chalk.bold(String(detected.length))} AI tool${detected.length === 1 ? '' : 's'} on this machine:\n`);
+
+  for (const tool of alreadyConfigured) {
+    console.log(chalk.green(`  \u2705 ${tool.name}`) + chalk.dim('  (already configured)'));
+  }
+  for (const tool of unconfigured) {
+    console.log(chalk.dim(`  \u2610  ${tool.name}`));
+  }
   console.log();
-  for (const tool of targetTools) {
+
+  if (unconfigured.length === 0) {
+    console.log(chalk.green('  All detected tools are already configured.'));
+    // Still re-run install on configured tools to ensure config is up to date
+    for (const tool of alreadyConfigured) {
+      try { configureToolDaemon(tool, useDaemon); } catch { /* ignore */ }
+    }
+    installHooksAndFinish(alreadyConfigured, alreadyConfigured.length, useDaemon);
+    return;
+  }
+
+  // 5. Interactive selection (or auto-select with -y)
+  let toInstall: AiTool[];
+  if (autoYes) {
+    toInstall = unconfigured;
+  } else {
+    let selected: string[];
     try {
-      if (useDaemon && tool.supportsUrl) {
-        tool.installHttp();
-        console.log(chalk.green(`  \u2713 ${tool.name.padEnd(18)} \u2192 ${chalk.dim('HTTP (daemon)')}`));
-      } else if (useDaemon && !tool.supportsUrl) {
-        tool.install();
-        console.log(chalk.green(`  \u2713 ${tool.name.padEnd(18)} \u2192 ${chalk.dim('stdio (no URL support)')}`));
-      } else {
-        tool.install();
-        console.log(chalk.green(`  \u2713 ${tool.name.padEnd(18)} \u2192 ${chalk.dim('stdio')}`));
-      }
+      selected = await checkbox({
+        message: 'Select tools to configure:',
+        choices: unconfigured.map((t) => ({
+          name: t.name,
+          value: t.id,
+          checked: true,
+        })),
+      });
+    } catch {
+      console.log('\n');
+      return;
+    }
+    toInstall = unconfigured.filter((t) => selected.includes(t.id));
+  }
+
+  if (toInstall.length === 0) {
+    console.log(chalk.dim('  No tools selected.'));
+    return;
+  }
+
+  // 6. Configure selected tools
+  console.log(`\n  Configuring ${toInstall.length} tool${toInstall.length === 1 ? '' : 's'}...\n`);
+
+  let configuredCount = 0;
+  for (const tool of toInstall) {
+    try {
+      configureToolDaemon(tool, useDaemon);
       configuredCount++;
     } catch (e) {
       console.log(chalk.red(`  \u2717 ${tool.name.padEnd(18)} \u2014 ${(e as Error).message}`));
     }
   }
 
+  // Re-run install on already-configured tools to ensure config is up to date
+  for (const tool of alreadyConfigured) {
+    try { configureToolDaemon(tool, useDaemon); } catch { /* ignore */ }
+  }
+
+  installHooksAndFinish([...toInstall, ...alreadyConfigured], configuredCount, useDaemon);
+}
+
+function configureToolDaemon(tool: AiTool, useDaemon: boolean): void {
+  if (useDaemon && tool.supportsUrl) {
+    tool.installHttp();
+    console.log(chalk.green(`  \u2713 ${tool.name.padEnd(18)} \u2192 ${chalk.dim('HTTP (daemon)')}`));
+  } else if (useDaemon && !tool.supportsUrl) {
+    tool.install();
+    console.log(chalk.green(`  \u2713 ${tool.name.padEnd(18)} \u2192 ${chalk.dim('stdio (no URL support)')}`));
+  } else {
+    tool.install();
+    console.log(chalk.green(`  \u2713 ${tool.name.padEnd(18)} \u2192 ${chalk.dim('stdio')}`));
+  }
+}
+
+function installHooksAndFinish(allTools: AiTool[], configuredCount: number, useDaemon: boolean): void {
   try {
     const hooksInstalled = installClaudeCodeHooks();
     if (hooksInstalled) {
@@ -92,6 +197,8 @@ async function daemonInstallFlow(tools: AiTool[], explicit: boolean): Promise<vo
   } catch {
     console.log(chalk.yellow('  \u26A0 Could not install Claude Code hooks'));
   }
+
+  showManualHints(allTools);
 
   const mode = useDaemon ? 'daemon mode' : 'stdio mode';
   console.log(`\n  Done! UseAI configured in ${chalk.bold(String(configuredCount))} tool${configuredCount === 1 ? '' : 's'} (${mode}).`);
@@ -175,7 +282,17 @@ async function fullRemoveFlow(tools: AiTool[], autoYes: boolean, explicit: boole
     }
   }
 
-  // 2. Remove Claude Code hooks
+  // Check if any tools remain configured after removal
+  const anyRemaining = AI_TOOLS.some((t) => {
+    try { return t.isConfigured(); } catch { return false; }
+  });
+
+  if (anyRemaining) {
+    console.log(chalk.dim('\nDone! Other tools still configured \u2014 daemon and hooks kept running.\n'));
+    return;
+  }
+
+  // 2. Remove Claude Code hooks (only when no tools remain)
   try {
     removeClaudeCodeHooks();
     console.log(chalk.green('  \u2713 Claude Code hooks removed'));
@@ -260,6 +377,6 @@ export async function runSetup(args: string[]): Promise<void> {
   } else if (isStdio) {
     await shared.installFlow(tools, autoYes, explicit);
   } else {
-    await daemonInstallFlow(tools, explicit);
+    await daemonInstallFlow(tools, autoYes, explicit);
   }
 }

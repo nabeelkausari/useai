@@ -212,8 +212,8 @@ export function App() {
 
   return (
     <div className="min-h-screen bg-bg-base selection:bg-accent/30 selection:text-text-primary">
+      <Header health={health} updateInfo={updateInfo} timeContextLabel={timeContextLabel} activeTab={activeTab} onTabChange={setActiveTab} onSearchOpen={() => setSearchOpen(true)} />
       <div className="max-w-[1000px] mx-auto px-6 pb-6">
-        <Header health={health} updateInfo={updateInfo} timeContextLabel={timeContextLabel} activeTab={activeTab} onTabChange={setActiveTab} onSearchOpen={() => setSearchOpen(true)} />
         <SearchOverlay open={searchOpen} onClose={() => setSearchOpen(false)} />
 
         <div className="space-y-1">

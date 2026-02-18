@@ -281,7 +281,7 @@ describe('runSetup', () => {
       mockToolA.detect.mockReturnValue(true);
       mockToolB.detect.mockReturnValue(true);
 
-      await runSetup([]);
+      await runSetup(['-y']);
 
       expect(ensureDaemon).toHaveBeenCalled();
       // Tool A supports URL → installHttp
@@ -295,7 +295,7 @@ describe('runSetup', () => {
     it('falls back to stdio for all tools when daemon fails to start', async () => {
       (ensureDaemon as Mock).mockResolvedValue(false);
 
-      await runSetup([]);
+      await runSetup(['-y']);
 
       expect(mockToolA.install).toHaveBeenCalled();
       expect(mockToolA.installHttp).not.toHaveBeenCalled();
@@ -309,7 +309,7 @@ describe('runSetup', () => {
       (ensureDaemon as Mock).mockResolvedValue(true);
       (detectPlatform as Mock).mockReturnValue('launchd');
 
-      await runSetup([]);
+      await runSetup(['-y']);
 
       expect(installAutostart).toHaveBeenCalled();
       const output = capturedOutput();
@@ -320,7 +320,7 @@ describe('runSetup', () => {
       (ensureDaemon as Mock).mockResolvedValue(true);
       (detectPlatform as Mock).mockReturnValue('unsupported');
 
-      await runSetup([]);
+      await runSetup(['-y']);
 
       expect(installAutostart).not.toHaveBeenCalled();
     });
@@ -332,7 +332,7 @@ describe('runSetup', () => {
         throw new Error('permission denied');
       });
 
-      await runSetup([]);
+      await runSetup(['-y']);
 
       const output = capturedOutput();
       expect(output).toContain('Could not install auto-start');
@@ -342,7 +342,7 @@ describe('runSetup', () => {
       mockToolA.detect.mockReturnValue(true);
       mockToolB.detect.mockReturnValue(false);
 
-      await runSetup([]);
+      await runSetup(['-y']);
 
       expect(mockToolA.installHttp).toHaveBeenCalled();
       expect(mockToolB.install).not.toHaveBeenCalled();
@@ -353,7 +353,7 @@ describe('runSetup', () => {
       mockToolA.detect.mockReturnValue(false);
       mockToolB.detect.mockReturnValue(false);
 
-      await runSetup([]);
+      await runSetup(['-y']);
 
       const output = capturedOutput();
       expect(output).toContain('No AI tools detected');
@@ -365,7 +365,7 @@ describe('runSetup', () => {
         throw new Error('write permission denied');
       });
 
-      await runSetup([]);
+      await runSetup(['-y']);
 
       const output = capturedOutput();
       expect(output).toContain('write permission denied');
@@ -378,7 +378,7 @@ describe('runSetup', () => {
       mockToolB.detect.mockReturnValue(true);
       (ensureDaemon as Mock).mockResolvedValue(true);
 
-      await runSetup([]);
+      await runSetup(['-y']);
 
       const output = capturedOutput();
       expect(output).toContain('Done!');
@@ -388,7 +388,7 @@ describe('runSetup', () => {
     it('prints done summary with stdio mode when daemon fails', async () => {
       (ensureDaemon as Mock).mockResolvedValue(false);
 
-      await runSetup([]);
+      await runSetup(['-y']);
 
       const output = capturedOutput();
       expect(output).toContain('Done!');
@@ -599,7 +599,7 @@ describe('runSetup', () => {
     });
 
     it('treats empty args array as default daemon flow', async () => {
-      await runSetup([]);
+      await runSetup(['-y']);
 
       expect(ensureDaemon).toHaveBeenCalled();
     });
