@@ -93,7 +93,7 @@ const toolInstructions: Record<string, InstructionPlacement> = {
 // ── Extend base tools with HTTP support ──────────────────────────────────────
 
 const URL_SUPPORTED_TOOLS = new Set([
-  'claude-code', 'cursor', 'windsurf', 'vscode', 'vscode-insiders',
+  'claude-code', 'claude-desktop', 'cursor', 'windsurf', 'vscode', 'vscode-insiders',
   'gemini-cli', 'cline', 'roo-code', 'opencode',
 ]);
 
